@@ -383,16 +383,17 @@
         </div>
         <div style="font-family:sans-serif;font-size:11px;color:#e7e5e4;display:flex;justify-content:space-between;align-items:center;">
           <span>サイズ倍率: <strong id="valPaperScale" style="color:#fbbf24;">100</strong>%</span>
-          <input id="inputPaperScaleNum" type="number" min="50" max="200" step="5" value="100" />
+          <input id="inputPaperScaleNum" type="number" min="50" max="300" step="5" value="100" />
         </div>
         <div class="row" style="margin-top:6px;">
-          <input id="inputPaperScaleRange" type="range" min="50" max="200" step="5" value="100" />
+          <input id="inputPaperScaleRange" type="range" min="50" max="300" step="5" value="100" />
         </div>
         <div class="preset-row">
           <button type="button" class="preset-btn paper-scale-preset" data-scale="75">75%</button>
           <button type="button" class="preset-btn paper-scale-preset active-preset" data-scale="100">100%</button>
-          <button type="button" class="preset-btn paper-scale-preset" data-scale="125">125%</button>
           <button type="button" class="preset-btn paper-scale-preset" data-scale="150">150%</button>
+          <button type="button" class="preset-btn paper-scale-preset" data-scale="200">200%</button>
+          <button type="button" class="preset-btn paper-scale-preset" data-scale="300">300%</button>
         </div>
       </div>
 
@@ -481,6 +482,9 @@
     const MAX_BRUSH_WIDTH = 64;
     const DEFAULT_BRUSH_WIDTH = 24;
 
+    const MIN_PAPER_SCALE = 50;
+    const MAX_PAPER_SCALE = 300;
+
     const BASE_GROUP_W = 920;
     const BASE_GROUP_H = 640;
     const BASE_INDIVIDUAL_W = 280;
@@ -508,7 +512,6 @@
 
     let paperScalePct = 100;
 
-    // ステージのズーム・右クリックドラッグ移動（パン）
     let scale = 1;
     let panX = 0;
     let panY = 0;
@@ -522,11 +525,22 @@
     const dirtyPapers = new Set();
     const activeDraftByPaper = new Map();
     let rafScheduled = false;
+    let lastRenderScaleBucket = 0;
 
     const INK_RGB = { black: "16,16,20", red: "190,34,26", gold: "178,132,26" };
 
     function clamp(v, min, max) {
       return Math.max(min, Math.min(max, v));
+    }
+
+    // 筆線の高解像度描画スケール（DPR + ズーム倍率、上限3x・キャンバス上限4096px）
+    function getHighResRenderScale(logicalW, logicalH) {
+      const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+      const zoomFactor = Math.max(1, Math.min(2.2, scale));
+      const desired = clamp(dpr * Math.max(1.5, zoomFactor * 1.25), 1.5, 3);
+      const maxDim = Math.max(logicalW || 1, logicalH || 1);
+      const safeCap = 4096 / maxDim;
+      return Math.max(1, Math.min(desired, safeCap));
     }
 
     function applyStageTransform() {
@@ -537,6 +551,14 @@
       const zoomLabel = document.getElementById("zoomLabel");
       if (zoomLabel) {
         zoomLabel.textContent = Math.round(scale * 100) + "%";
+      }
+      const bucket = Math.round(scale * 4);
+      if (bucket !== lastRenderScaleBucket) {
+        lastRenderScaleBucket = bucket;
+        for (const cvs of document.querySelectorAll("canvas.paper")) {
+          if (cvs.dataset.paperId) dirtyPapers.add(cvs.dataset.paperId);
+        }
+        scheduleRenderLoop();
       }
     }
 
@@ -588,7 +610,7 @@
     }
 
     function syncPaperScaleUI(nextPct) {
-      const clamped = Math.round(clamp(Number(nextPct) || 100, 50, 200));
+      const clamped = Math.round(clamp(Number(nextPct) || 100, MIN_PAPER_SCALE, MAX_PAPER_SCALE));
       paperScalePct = clamped;
       document.getElementById("valPaperScale").textContent = clamped;
       document.getElementById("inputPaperScaleNum").value = clamped;
@@ -602,7 +624,7 @@
     }
 
     function applyPaperScaleChange(nextPct, broadcast = true) {
-      const clamped = Math.round(clamp(Number(nextPct) || 100, 50, 200));
+      const clamped = Math.round(clamp(Number(nextPct) || 100, MIN_PAPER_SCALE, MAX_PAPER_SCALE));
       const prevRatio = paperScalePct / 100;
       const nextRatio = clamped / 100;
       const ratioDelta = prevRatio > 0 ? nextRatio / prevRatio : 1;
@@ -611,7 +633,7 @@
         for (const pid of Object.keys(strokesByPaper)) {
           strokesByPaper[pid] = (strokesByPaper[pid] || []).map((st) => ({
             ...st,
-            brushWidth: st.brushWidth ? Number(clamp(st.brushWidth * ratioDelta, 3, 120).toFixed(1)) : st.brushWidth,
+            brushWidth: st.brushWidth ? Number(clamp(st.brushWidth * ratioDelta, 3, 180).toFixed(1)) : st.brushWidth,
             points: (st.points || []).map((pt) => ({
               ...pt,
               x: Number((pt.x * ratioDelta).toFixed(1)),
@@ -779,7 +801,7 @@
     });
 
     // =========================================================
-    // 毛筆エンジン（48本追従モデル + 参考14本端点スタンプ比較モデル）
+    // 毛筆エンジン（高解像度対応・48本追従／参考14本端点スタンプ）
     // =========================================================
     const BRISTLE_COUNT_48 = 48;
     const BRISTLE_COUNT_14 = 14;
@@ -864,7 +886,7 @@
         const p2 = rawPts[i + 1];
         const p3 = rawPts[Math.min(rawPts.length - 1, i + 2)];
         const segLen = Math.hypot(p2.x - p1.x, p2.y - p1.y);
-        const steps = Math.max(1, Math.min(6, Math.ceil(segLen / 5)));
+        const steps = Math.max(1, Math.min(8, Math.ceil(segLen / 2.5)));
 
         for (let s = 0; s < steps; s++) {
           const t = s / steps;
@@ -897,7 +919,7 @@
       ctx.fillRect(0, 0, w, h);
 
       const rand = createSeededRandom(`paper_${w}_${h}`);
-      const fiberCount = Math.max(180, Math.min(900, Math.round((w * h) / 1400)));
+      const fiberCount = Math.max(240, Math.min(1200, Math.round((w * h) / 1100)));
       ctx.save();
       for (let i = 0; i < fiberCount; i++) {
         const fx = rand() * w;
@@ -924,7 +946,7 @@
       const baseRefW = getStrokeBaseWidth(stroke);
       const rgb = INK_RGB[stroke.inkType] || INK_RGB.black;
       const bristles = getBristleSpecs(stroke.strokeId, profileKey);
-      const minBristleRadius = Math.max(0.65, Math.min(1.6, baseRefW * 0.06));
+      const minBristleRadius = Math.max(0.5, Math.min(1.5, baseRefW * 0.055));
 
       if (rawPts.length === 1) {
         const pt = rawPts[0];
@@ -936,7 +958,7 @@
           ctx.fillStyle = `rgba(${rgb}, ${Math.max(0.03, (0.68 - pt.a) * 0.2).toFixed(3)})`;
           ctx.fill();
         }
-        for (let i = 0; i < bristles.length; i += 2) {
+        for (let i = 0; i < bristles.length; i++) {
           const b = bristles[i];
           const ox = b.basePos * baseR * 0.55 + b.offsetBias * baseR;
           const oy = b.offsetBias * baseR * 0.6;
@@ -1061,7 +1083,7 @@
 
         const lx0 = g0.pt.x + g0.normX * g0.asymLeft;
         const ly0 = g0.pt.y + g0.normY * g0.asymLeft;
-        const lx1 = g1.pt.x + g1.normX * g0.asymLeft;
+        const lx1 = g1.pt.x + g1.normX * g1.asymLeft;
         const ly1 = g1.pt.y + g1.normY * g1.asymLeft;
 
         const rx1 = g1.pt.x - g1.normX * g1.asymRight;
@@ -1079,7 +1101,7 @@
         ctx.fill();
       }
 
-      const groupStride = isRef14 ? 1 : baseRefW <= 7 ? 4 : 3;
+      const groupStride = isRef14 ? 1 : baseRefW <= 7 ? 3 : 2;
       for (let gIdx = 0; gIdx < bristles.length; gIdx += groupStride) {
         const b = bristles[gIdx];
         const groupDryGain = Math.max(0, b.drySusceptibility - 0.25);
@@ -1135,7 +1157,7 @@
             penDown = true;
           } else {
             ctx.lineTo(bx, by);
-            if (Math.abs(localInk - lastSegAlpha) > 0.12 || Math.abs(localW - lastSegWidth) > 0.8) {
+            if (Math.abs(localInk - lastSegAlpha) > 0.1 || Math.abs(localW - lastSegWidth) > 0.6) {
               ctx.strokeStyle = `rgba(${rgb}, ${lastSegAlpha.toFixed(3)})`;
               ctx.lineWidth = lastSegWidth;
               ctx.stroke();
@@ -1190,24 +1212,44 @@
       renderBrushPolygonStroke(ctx, stroke, rand);
     }
 
-    function rebuildPaperCache(paperId, width, height) {
+    function ensureCanvasResolution(cvs, logicalW, logicalH, renderScale) {
+      cvs.style.width = `${logicalW}px`;
+      cvs.style.height = `${logicalH}px`;
+      const targetPixelW = Math.max(1, Math.round(logicalW * renderScale));
+      const targetPixelH = Math.max(1, Math.round(logicalH * renderScale));
+      if (cvs.width !== targetPixelW || cvs.height !== targetPixelH) {
+        cvs.width = targetPixelW;
+        cvs.height = targetPixelH;
+      }
+      cvs.dataset.renderScale = String(renderScale);
+    }
+
+    function rebuildPaperCache(paperId, logicalW, logicalH, renderScale) {
       let cache = committedCacheMap.get(paperId);
       if (!cache) {
         cache = document.createElement("canvas");
         committedCacheMap.set(paperId, cache);
       }
-      if (cache.width !== width || cache.height !== height) {
-        cache.width = width;
-        cache.height = height;
+      const pixelW = Math.max(1, Math.round(logicalW * renderScale));
+      const pixelH = Math.max(1, Math.round(logicalH * renderScale));
+      if (cache.width !== pixelW || cache.height !== pixelH) {
+        cache.width = pixelW;
+        cache.height = pixelH;
       }
 
       const cctx = cache.getContext("2d");
-      cctx.clearRect(0, 0, width, height);
-      cctx.drawImage(getPaperFiberCanvas(width, height), 0, 0);
+      cctx.save();
+      cctx.setTransform(1, 0, 0, 1, 0, 0);
+      cctx.clearRect(0, 0, pixelW, pixelH);
+      cctx.scale(renderScale, renderScale);
+      cctx.imageSmoothingEnabled = true;
+      cctx.imageSmoothingQuality = "high";
+      cctx.drawImage(getPaperFiberCanvas(logicalW, logicalH), 0, 0, logicalW, logicalH);
 
       for (const s of strokesByPaper[paperId] || []) {
         drawStrokeOnCtx(cctx, s);
       }
+      cctx.restore();
       dirtyPapers.delete(paperId);
       return cache;
     }
@@ -1225,22 +1267,33 @@
         document.querySelectorAll("canvas.paper").forEach((cvs) => {
           const pid = cvs.dataset.paperId;
           if (!pid) return;
-          const w = cvs.width;
-          const h = cvs.height;
+          const logicalW = Number(cvs.dataset.logicalW) || cvs.width;
+          const logicalH = Number(cvs.dataset.logicalH) || cvs.height;
+          const renderScale = getHighResRenderScale(logicalW, logicalH);
+
+          ensureCanvasResolution(cvs, logicalW, logicalH, renderScale);
 
           let cache = committedCacheMap.get(pid);
-          if (!cache || dirtyPapers.has(pid) || cache.width !== w || cache.height !== h) {
-            cache = rebuildPaperCache(pid, w, h);
+          const expectedPixelW = Math.max(1, Math.round(logicalW * renderScale));
+          const expectedPixelH = Math.max(1, Math.round(logicalH * renderScale));
+          if (!cache || dirtyPapers.has(pid) || cache.width !== expectedPixelW || cache.height !== expectedPixelH) {
+            cache = rebuildPaperCache(pid, logicalW, logicalH, renderScale);
           }
 
           const ctx = cvs.getContext("2d");
-          ctx.clearRect(0, 0, w, h);
+          ctx.save();
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.clearRect(0, 0, cvs.width, cvs.height);
           ctx.drawImage(cache, 0, 0);
 
           const draftInfo = activeDraftByPaper.get(pid);
           if (draftInfo && draftInfo.stroke && draftInfo.stroke.points.length > 0) {
+            ctx.scale(renderScale, renderScale);
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = "high";
             renderBrushPolygonStroke(ctx, draftInfo.stroke, draftInfo.rand);
           }
+          ctx.restore();
         });
       });
     }
@@ -1336,9 +1389,10 @@
 
         const canvas = document.createElement("canvas");
         canvas.className = "paper";
-        canvas.width = t.w;
-        canvas.height = t.h;
         canvas.dataset.paperId = t.id;
+        canvas.dataset.logicalW = String(t.w);
+        canvas.dataset.logicalH = String(t.h);
+        ensureCanvasResolution(canvas, t.w, t.h, getHighResRenderScale(t.w, t.h));
 
         const cursorLayer = document.createElement("div");
         cursorLayer.className = "cursors-layer";
@@ -1356,9 +1410,13 @@
 
         const toLocal = (clientX, clientY) => {
           const rect = canvas.getBoundingClientRect();
+          const logicalW = Number(canvas.dataset.logicalW) || t.w;
+          const logicalH = Number(canvas.dataset.logicalH) || t.h;
+          const ux = clamp((clientX - rect.left) / Math.max(1, rect.width), 0, 1);
+          const uy = clamp((clientY - rect.top) / Math.max(1, rect.height), 0, 1);
           return {
-            x: (clientX - rect.left) / scale,
-            y: (clientY - rect.top) / scale,
+            x: ux * logicalW,
+            y: uy * logicalH,
           };
         };
 
@@ -1592,7 +1650,6 @@
       syncPaperScaleUI(paperScalePct);
     }
 
-    // ズームボタン・ホイール拡大縮小・右クリックドラッグ移動（パン）
     document.getElementById("btnZoomIn").onclick = () => setZoomLevel(scale + 0.15);
     document.getElementById("btnZoomOut").onclick = () => setZoomLevel(scale - 0.15);
     document.getElementById("btnResetView").onclick = () => {
@@ -1689,7 +1746,8 @@
       if (canvases.length === 0) return;
       const cols = Math.min(5, Math.ceil(Math.sqrt(canvases.length)));
       const rows = Math.ceil(canvases.length / cols);
-      const pw = canvases[0].cvs.width, ph = canvases[0].cvs.height;
+      const pw = Number(canvases[0].cvs.dataset.logicalW) || canvases[0].cvs.width;
+      const ph = Number(canvases[0].cvs.dataset.logicalH) || canvases[0].cvs.height;
       const pad = 24, labelH = 26, gap = 18;
       const out = document.createElement("canvas");
       out.width = pad * 2 + cols * pw + (cols - 1) * gap;
