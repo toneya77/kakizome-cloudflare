@@ -44,9 +44,20 @@
       cursor: pointer;
       transition: all 0.15s;
     }
+    input[type="number"] {
+      width: 68px;
+      padding: 5px 8px;
+      cursor: text;
+    }
+    input[type="range"] {
+      flex: 1;
+      accent-color: #d97706;
+      cursor: pointer;
+    }
     button:hover:not(:disabled) { background: #3f3a38; border-color: #a8a29e; }
     button.primary { background: linear-gradient(180deg, #b45309, #92400e); border-color: #d97706; font-weight: bold; }
     button.primary:hover:not(:disabled) { background: linear-gradient(180deg, #d97706, #b45309); }
+    button.active-preset { background: #92400e; border-color: #fbbf24; color: #fef3c7; }
     button.danger { background: #7f1d1d; border-color: #b91c1c; color: #fee2e2; padding: 3px 7px; font-size: 10px; }
     button.danger:hover { background: #991b1b; }
     button:disabled { opacity: 0.4; cursor: not-allowed; }
@@ -121,7 +132,7 @@
     }
 
     aside {
-      width: 326px;
+      width: 334px;
       background: linear-gradient(180deg, rgba(28, 24, 22, 0.96), rgba(20, 17, 16, 0.96));
       border-left: 1px solid rgba(253, 230, 138, 0.22);
       padding: 14px;
@@ -145,6 +156,18 @@
       letter-spacing: 0.08em;
       border-bottom: 1px solid rgba(253, 230, 138, 0.15);
       padding-bottom: 5px;
+    }
+    .preset-row {
+      display: flex;
+      gap: 4px;
+      margin-top: 8px;
+      flex-wrap: wrap;
+    }
+    .preset-btn {
+      flex: 1;
+      min-width: 48px;
+      padding: 4px 6px;
+      font-size: 11px;
     }
 
     .suzuri-wood-frame {
@@ -384,11 +407,35 @@
 
       <div class="panel">
         <h3>筆・墨の選択</h3>
-        <div class="row">
-          <button id="btnSizeLarge" class="primary" style="flex:1;">大筆（太字）</button>
-          <button id="btnSizeSmall" style="flex:1;">小筆（細字）</button>
+        <div style="font-family:sans-serif;font-size:11px;color:#e7e5e4;display:flex;justify-content:space-between;align-items:center;">
+          <span>筆サイズ: <strong id="valBrushWidth" style="color:#fbbf24;">24</strong> px</span>
+          <input id="inputBrushWidthNum" type="number" min="3" max="64" value="24" />
         </div>
-        <div class="row" style="margin-top:8px;">
+        <div class="row" style="margin-top:6px;">
+          <input id="inputBrushWidthRange" type="range" min="3" max="64" step="1" value="24" />
+        </div>
+        <div class="preset-row">
+          <button type="button" class="preset-btn" data-width="6">極細6</button>
+          <button type="button" class="preset-btn" data-width="9">細筆9</button>
+          <button type="button" class="preset-btn" data-width="16">中筆16</button>
+          <button type="button" class="preset-btn active-preset" data-width="24">大筆24</button>
+          <button type="button" class="preset-btn" data-width="40">太筆40</button>
+        </div>
+
+        <div class="row" style="margin-top:10px;">
+          <button id="btnSizeLarge" style="flex:1;">大筆（24px）</button>
+          <button id="btnSizeSmall" style="flex:1;">小筆（9px）</button>
+        </div>
+
+        <div style="margin-top:10px;font-family:sans-serif;font-size:11px;color:#d6d3d1;">毛筆プロファイル（次画から適用）</div>
+        <div class="row" style="margin-top:4px;">
+          <select id="selectBrushProfile" style="width:100%;">
+            <option value="current48">毛束48本・追従輪郭モデル（推奨）</option>
+            <option value="reference14">参考14本・端点スタンプ比較モデル</option>
+          </select>
+        </div>
+
+        <div class="row" style="margin-top:10px;">
           <button data-ink="black" class="ink-btn primary" style="flex:1;">黒墨</button>
           <button data-ink="red" class="ink-btn" style="flex:1;">朱墨</button>
           <button data-ink="gold" class="ink-btn" style="flex:1;">金墨</button>
@@ -403,6 +450,10 @@
   </div>
 
   <script>
+    const MIN_BRUSH_WIDTH = 3;
+    const MAX_BRUSH_WIDTH = 64;
+    const DEFAULT_BRUSH_WIDTH = 24;
+
     const userId = "usr_" + Math.random().toString(36).slice(2, 10);
     let myNickname = "書初め太郎";
     let roomId = "";
@@ -420,7 +471,9 @@
     let inkVolume = 35;
     let brushInkRemaining = 85;
     let inkType = "black";
-    let brushSize = "large";
+    let currentBrushWidth = DEFAULT_BRUSH_WIDTH;
+    let brushSize = "large"; // 旧互換用
+    let currentBrushProfile = "current48"; // "current48" | "reference14"
 
     let scale = 1;
     let panX = 0;
@@ -432,6 +485,42 @@
     let rafScheduled = false;
 
     const INK_RGB = { black: "16,16,20", red: "190,34,26", gold: "178,132,26" };
+
+    function clamp(v, min, max) {
+      return Math.max(min, Math.min(max, v));
+    }
+
+    function normalizeBrushWidth(val, fallbackSize) {
+      const n = Number(val);
+      if (Number.isFinite(n)) {
+        return Math.round(clamp(n, MIN_BRUSH_WIDTH, MAX_BRUSH_WIDTH));
+      }
+      return fallbackSize === "small" ? 9 : DEFAULT_BRUSH_WIDTH;
+    }
+
+    function getStrokeBaseWidth(stroke) {
+      if (stroke && Number.isFinite(Number(stroke.brushWidth))) {
+        return normalizeBrushWidth(stroke.brushWidth, stroke.brushSize);
+      }
+      return stroke?.brushSize === "small" ? 9 : DEFAULT_BRUSH_WIDTH;
+    }
+
+    function syncBrushWidthUI(nextWidth) {
+      currentBrushWidth = normalizeBrushWidth(nextWidth, brushSize);
+      brushSize = currentBrushWidth <= 12 ? "small" : "large";
+
+      document.getElementById("valBrushWidth").textContent = currentBrushWidth;
+      document.getElementById("inputBrushWidthNum").value = currentBrushWidth;
+      document.getElementById("inputBrushWidthRange").value = currentBrushWidth;
+
+      document.querySelectorAll(".preset-btn").forEach((btn) => {
+        const w = Number(btn.dataset.width);
+        btn.classList.toggle("active-preset", w === currentBrushWidth);
+      });
+
+      document.getElementById("btnSizeLarge").classList.toggle("primary", currentBrushWidth === 24);
+      document.getElementById("btnSizeSmall").classList.toggle("primary", currentBrushWidth === 9);
+    }
 
     function getInkDensity() {
       const rubFactor = rubProgress / 100;
@@ -465,6 +554,7 @@
           : "linear-gradient(160deg, #ca8a04 0%, #854d0e 55%, #422006 100%)";
     }
 
+    // すずりで円を描いて擦る処理
     (() => {
       const suzuri = document.getElementById("suzuri");
       const stick = document.getElementById("inkStick");
@@ -533,16 +623,26 @@
       updateInkUI();
     };
 
-    document.getElementById("btnSizeLarge").onclick = () => {
-      brushSize = "large";
-      document.getElementById("btnSizeLarge").classList.add("primary");
-      document.getElementById("btnSizeSmall").classList.remove("primary");
-    };
-    document.getElementById("btnSizeSmall").onclick = () => {
-      brushSize = "small";
-      document.getElementById("btnSizeSmall").classList.add("primary");
-      document.getElementById("btnSizeLarge").classList.remove("primary");
-    };
+    // 任意筆サイズUIイベント
+    document.getElementById("inputBrushWidthRange").addEventListener("input", (e) => {
+      syncBrushWidthUI(e.target.value);
+    });
+    document.getElementById("inputBrushWidthNum").addEventListener("change", (e) => {
+      syncBrushWidthUI(e.target.value);
+    });
+    document.querySelectorAll(".preset-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        syncBrushWidthUI(Number(btn.dataset.width));
+      });
+    });
+
+    document.getElementById("btnSizeLarge").onclick = () => syncBrushWidthUI(24);
+    document.getElementById("btnSizeSmall").onclick = () => syncBrushWidthUI(9);
+
+    document.getElementById("selectBrushProfile").addEventListener("change", (e) => {
+      currentBrushProfile = e.target.value === "reference14" ? "reference14" : "current48";
+    });
+
     document.querySelectorAll(".ink-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         inkType = btn.dataset.ink;
@@ -552,7 +652,11 @@
       });
     });
 
-    const BRISTLE_COUNT = 48;
+    // =========================================================
+    // 毛筆エンジン（48本追従モデル + 参考14本端点スタンプ比較モデル）
+    // =========================================================
+    const BRISTLE_COUNT_48 = 48;
+    const BRISTLE_COUNT_14 = 14;
     const bristleProfileCache = new Map();
 
     function createSeededRandom(seedStr) {
@@ -571,27 +675,31 @@
       };
     }
 
-    function getBristleSpecs(strokeId) {
-      const key = String(strokeId || "default_bristle");
+    function getBristleSpecs(strokeId, modeKey = "current48") {
+      const count = modeKey === "reference14" ? BRISTLE_COUNT_14 : BRISTLE_COUNT_48;
+      const key = `${String(strokeId || "default_bristle")}_${modeKey}`;
       if (bristleProfileCache.has(key)) {
         return bristleProfileCache.get(key);
       }
-      const rand = createSeededRandom(key + "_bristles_v2");
+      const rand = createSeededRandom(key + "_bristles_v3");
       const specs = [];
-      for (let i = 0; i < BRISTLE_COUNT; i++) {
+      for (let i = 0; i < count; i++) {
         const u1 = rand();
         const u2 = rand();
         const gaussianApprox = u1 + u2 - 1;
-        const basePos = Math.max(-1, Math.min(1, gaussianApprox * 0.85 + (rand() * 2 - 1) * 0.25));
+        const basePos =
+          count === BRISTLE_COUNT_14
+            ? (count === 1 ? 0 : (i / (count - 1)) * 2 - 1) * 0.92 + (rand() - 0.5) * 0.12
+            : clamp(gaussianApprox * 0.85 + (rand() * 2 - 1) * 0.25, -1, 1);
         const distFromCenter = Math.abs(basePos);
 
         specs.push({
           id: i,
-          basePos,
+          basePos: clamp(basePos, -1, 1),
           widthRatio: 0.72 + rand() * 0.56,
           lengthFactor: 0.9 + rand() * 0.2,
-          inkLoad: Math.max(0.45, Math.min(1.0, 1.0 - distFromCenter * 0.32 + (rand() - 0.5) * 0.16)),
-          alphaScale: Math.max(0.35, Math.min(1.0, 0.95 - distFromCenter * 0.28 + (rand() - 0.5) * 0.12)),
+          inkLoad: clamp(1.0 - distFromCenter * 0.32 + (rand() - 0.5) * 0.16, 0.45, 1.0),
+          alphaScale: clamp(0.95 - distFromCenter * 0.28 + (rand() - 0.5) * 0.12, 0.35, 1.0),
           followLag: 0.25 + distFromCenter * 0.45 + rand() * 0.15,
           spreadFactor: 0.65 + distFromCenter * 0.55 + rand() * 0.15,
           offsetBias: (rand() - 0.5) * 0.12,
@@ -684,12 +792,15 @@
       const rawPts = stroke.points || [];
       if (rawPts.length === 0) return;
 
+      const profileKey = stroke.brushProfile === "reference14" ? "reference14" : "current48";
+      const baseRefW = getStrokeBaseWidth(stroke);
       const rgb = INK_RGB[stroke.inkType] || INK_RGB.black;
-      const bristles = getBristleSpecs(stroke.strokeId);
+      const bristles = getBristleSpecs(stroke.strokeId, profileKey);
+      const minBristleRadius = Math.max(0.65, Math.min(1.4, baseRefW * 0.06));
 
       if (rawPts.length === 1) {
         const pt = rawPts[0];
-        const baseR = Math.max(1.8, (pt.w || 12) * 0.5);
+        const baseR = Math.max(1.5, (pt.w || baseRefW) * 0.5);
         ctx.save();
         if (pt.a < 0.68) {
           ctx.beginPath();
@@ -697,12 +808,12 @@
           ctx.fillStyle = `rgba(${rgb}, ${Math.max(0.03, (0.68 - pt.a) * 0.2).toFixed(3)})`;
           ctx.fill();
         }
-        for (let i = 0; i < BRISTLE_COUNT; i += 2) {
+        for (let i = 0; i < bristles.length; i += 2) {
           const b = bristles[i];
           const ox = b.basePos * baseR * 0.55 + b.offsetBias * baseR;
           const oy = b.offsetBias * baseR * 0.6;
-          const r = Math.max(0.9, baseR * 0.3 * b.widthRatio);
-          const alpha = Math.max(0.08, Math.min(1, pt.a * b.inkLoad * (1 - pt.dry * b.drySusceptibility * 0.5)));
+          const r = Math.max(minBristleRadius, baseR * 0.3 * b.widthRatio);
+          const alpha = clamp(pt.a * b.inkLoad * (1 - pt.dry * b.drySusceptibility * 0.5), 0.08, 1);
           ctx.beginPath();
           ctx.arc(pt.x + ox, pt.y + oy, r, 0, Math.PI * 2);
           ctx.fillStyle = `rgba(${rgb}, ${alpha.toFixed(3)})`;
@@ -714,6 +825,7 @@
 
       const pts = expandSmoothPoints(rawPts);
       const n = pts.length;
+      const isRef14 = profileKey === "reference14";
 
       const geom = [];
       for (let i = 0; i < n; i++) {
@@ -743,28 +855,30 @@
         const progress = i / Math.max(1, n - 1);
         const pressure = curr.p ?? 0.5;
 
-        // 入り（始点付近）：差を穏やかに設定
         let entryFactor = 1.0;
-        if (progress < 0.08) {
+        if (isRef14) {
+          // 参考サイト分析：入りの段階的立ち上がり（約0.55 -> 0.88 -> 1.05）
+          if (progress < 0.03) entryFactor = 0.55;
+          else if (progress < 0.065) entryFactor = 0.88;
+          else if (progress < 0.1) entryFactor = 1.05;
+        } else if (progress < 0.08) {
           const k = progress / 0.08;
           entryFactor = 0.84 + 0.16 * Math.sin(k * Math.PI * 0.5);
         }
 
-        // 払い vs 止め（終点付近）：差を穏やかに設定
         let exitFactor = 1.0;
         const tailDist = Math.hypot(pts[n - 1].x - pts[Math.max(0, n - 4)].x, pts[n - 1].y - pts[Math.max(0, n - 4)].y);
-        const isSweepingTail = tailDist > 16 && curr.dry > 0.3;
+        const isSweepingTail = tailDist > 16 && curr.dry > 0.28;
         if (progress > 0.82) {
           const u = (progress - 0.82) / 0.18;
           if (isSweepingTail) {
-            exitFactor = Math.max(0.32, 1 - Math.pow(u, 1.4) * 0.68);
+            exitFactor = Math.max(0.24, 1 - Math.pow(u, 1.45) * 0.76);
           } else {
             exitFactor = Math.max(0.75, 1 - Math.pow(u, 2.0) * 0.25);
           }
         }
 
-        const halfBase = Math.max(1.2, (curr.w || 10) * 0.5 * entryFactor * exitFactor);
-        // 筆圧による広がり差もマイルドに調整
+        const halfBase = Math.max(1.2, (curr.w || baseRefW) * 0.5 * entryFactor * exitFactor);
         const pressureSpread = 1 + (pressure - 0.5) * 0.14;
 
         const asymLeft =
@@ -794,6 +908,7 @@
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
 
+      // 1. 輪郭に沿った微細にじみ（サイズ比例でスケール）
       for (let i = 1; i < n; i++) {
         const g0 = geom[i - 1];
         const g1 = geom[i];
@@ -809,12 +924,14 @@
         }
       }
 
+      // 2. 左右非対称輪郭ポリゴン
       for (let i = 1; i < n; i++) {
         const g0 = geom[i - 1];
         const g1 = geom[i];
-        const segAlpha = Math.max(
+        const segAlpha = clamp(
+          g1.pt.a * (1 - g1.pt.dry * 0.55) * (0.96 + g1.pressure * 0.08),
           0.06,
-          Math.min(1, g1.pt.a * (1 - g1.pt.dry * 0.55) * (0.96 + g1.pressure * 0.08))
+          1
         );
 
         const lx0 = g0.pt.x + g0.normX * g0.asymLeft;
@@ -837,21 +954,22 @@
         ctx.fill();
       }
 
-      const groupStride = 3;
-      for (let gIdx = 0; gIdx < BRISTLE_COUNT; gIdx += groupStride) {
+      // 3. 毛束描画（current48は16グループ、reference14は14本代表サンプル）
+      const groupStride = isRef14 ? 1 : baseRefW <= 7 ? 4 : 3;
+      for (let gIdx = 0; gIdx < bristles.length; gIdx += groupStride) {
         const b = bristles[gIdx];
         const groupDryGain = Math.max(0, b.drySusceptibility - 0.25);
 
         ctx.beginPath();
         let penDown = false;
         let lastSegAlpha = 0.2;
-        let lastSegWidth = 1;
+        let lastSegWidth = minBristleRadius;
 
         for (let i = 0; i < n; i++) {
           const g = geom[i];
           const pt = g.pt;
 
-          const lagPx = b.followLag * (1.0 + g.turnSharpness * 1.4);
+          const lagPx = isRef14 ? 0 : b.followLag * (1.0 + g.turnSharpness * 1.4);
           const spreadMult =
             1 +
             (g.pressure - 0.5) * 0.2 * b.spreadFactor +
@@ -878,11 +996,15 @@
             continue;
           }
 
-          const localInk = Math.max(
+          const localInk = clamp(
+            pt.a * b.inkLoad * b.alphaScale * (1 - streakDry * 0.38),
             0.08,
-            Math.min(1, pt.a * b.inkLoad * b.alphaScale * (1 - streakDry * 0.38))
+            1
           );
-          const localW = Math.max(0.8, (pt.w * 0.11) * b.widthRatio * (0.88 + g.pressure * 0.22));
+          const localW = Math.max(
+            minBristleRadius,
+            (pt.w * 0.11) * b.widthRatio * (0.88 + g.pressure * 0.22)
+          );
 
           if (!penDown) {
             ctx.moveTo(bx, by);
@@ -908,17 +1030,19 @@
         }
       }
 
+      // 4. 墨だまり（止め・方向転換時にサイズ比例で描画）
       for (let i = 2; i < n; i++) {
         const g = geom[i];
-        const isEndStop = i === n - 1 && g.pressure >= 0.5 && g.pt.dry < 0.4;
+        const isEndStop = i === n - 1 && g.pressure >= 0.48 && g.pt.dry < 0.42;
         const isSharpTurn = g.turnSharpness > 0.6 && i % 5 === 0;
         if (!isEndStop && !isSharpTurn) continue;
 
+        const stopBoost = isEndStop && isRef14 ? 1.15 : 1.0;
         const poolRadius = Math.max(
-          2.2,
-          ((g.asymLeft + g.asymRight) * 0.5) * (0.45 + g.pressure * 0.2)
+          2.0,
+          ((g.asymLeft + g.asymRight) * 0.5) * (0.45 + g.pressure * 0.2) * stopBoost
         );
-        const poolAlpha = Math.max(0.08, Math.min(0.55, g.pt.a * 0.36));
+        const poolAlpha = clamp(g.pt.a * 0.36, 0.08, 0.55);
 
         ctx.beginPath();
         const lobes = 7;
@@ -1098,6 +1222,8 @@
         let strokeStartTime = 0;
         let lastCursorSent = 0;
         let currentStrokeId = "";
+        let strokeBrushWidth = DEFAULT_BRUSH_WIDTH;
+        let strokeBrushProfile = "current48";
 
         const toLocal = (clientX, clientY) => {
           const rect = canvas.getBoundingClientRect();
@@ -1105,16 +1231,15 @@
           return { x: (clientX - rect.left) / s, y: (clientY - rect.top) / s };
         };
 
-        // 筆圧計算（ペンタブ実筆圧 or マウス疑似筆圧：差を抑えた自然な範囲）
-        const computePressure = (rawEvent, instantSpeed, elapsedMs) => {
+        const computePressure = (rawEvent, instantSpeed, elapsedMs, inkRatio) => {
           if (rawEvent.pointerType === "pen" && typeof rawEvent.pressure === "number" && rawEvent.pressure > 0) {
-            return Math.max(0.2, Math.min(1.0, rawEvent.pressure));
+            return clamp(rawEvent.pressure, 0.15, 1.0);
           }
           const warmup = 0.72 + 0.28 * Math.min(1, elapsedMs / 160);
-          const speedFactor = Math.max(0.62, Math.min(1.0, 1.04 - instantSpeed * 0.18));
-          const inkFactor = 0.82 + 0.18 * (brushInkRemaining / 100);
-          const sizeFactor = brushSize === "large" ? 1.02 : 0.94;
-          return Math.max(0.35, Math.min(0.95, Number((warmup * speedFactor * inkFactor * sizeFactor).toFixed(2))));
+          const speedFactor = clamp(1.04 - instantSpeed * 0.18, 0.62, 1.0);
+          const inkFactor = 0.82 + 0.18 * inkRatio;
+          const sizeFactor = strokeBrushWidth >= 20 ? 1.02 : 0.94;
+          return Number(clamp(warmup * speedFactor * inkFactor * sizeFactor, 0.35, 0.95).toFixed(2));
         };
 
         const appendSamplePoint = (clientX, clientY, rawEvent) => {
@@ -1127,32 +1252,27 @@
 
           smoothedSpeed = smoothedSpeed * 0.72 + instantSpeed * 0.28;
           const elapsed = nowPerf - strokeStartTime;
-          const pressure = computePressure(rawEvent, smoothedSpeed, elapsed);
+          const inkRatio = clamp(brushInkRemaining / 100, 0, 1);
+          const pressure = computePressure(rawEvent, smoothedSpeed, elapsed, inkRatio);
 
           const prevPt = draftPts[draftPts.length - 1];
           const smoothX = prevPt ? prevPt.x * 0.25 + pt.x * 0.75 : pt.x;
           const smoothY = prevPt ? prevPt.y * 0.25 + pt.y * 0.75 : pt.y;
 
-          const baseW = brushSize === "large" ? 24 : 9;
-          const inkRatio = Math.max(0, brushInkRemaining / 100);
-
-          // 速度・筆圧による太さ変化をマイルドに調整
-          const speedWidthMod = Math.max(0.82, Math.min(1.1, 1.06 - smoothedSpeed * 0.12));
           const pressureWidthMod = 0.74 + pressure * 0.36;
-          const targetW = baseW * pressureWidthMod * speedWidthMod * (0.85 + 0.15 * Math.pow(inkRatio, 0.5));
+          const speedWidthMod = clamp(1.06 - smoothedSpeed * 0.12, 0.82, 1.1);
+          const inkWidthMod = 0.85 + 0.15 * Math.sqrt(inkRatio);
+          const targetW = strokeBrushWidth * pressureWidthMod * speedWidthMod * inkWidthMod;
           const nextW = prevPt ? prevPt.w * 0.65 + targetW * 0.35 : targetW;
 
           const slowInkBoost = smoothedSpeed < 0.25 ? (0.25 - smoothedSpeed) * 0.14 : 0;
-          const targetA = Math.max(
-            0.15,
-            Math.min(1.0, (getInkDensity() + slowInkBoost) * (0.7 + 0.3 * inkRatio))
-          );
+          const targetA = clamp((getInkDensity() + slowInkBoost) * (0.7 + 0.3 * inkRatio), 0.15, 1.0);
           const nextA = prevPt ? prevPt.a * 0.65 + targetA * 0.35 : targetA;
 
           const lowInkDry = inkRatio < 0.45 ? Math.pow((0.45 - inkRatio) / 0.45, 1.2) : 0;
           const speedDry = smoothedSpeed > 1.1 ? Math.min(0.6, (smoothedSpeed - 1.1) * 0.35) : 0;
           const lowPressureDry = pressure < 0.35 ? (0.35 - pressure) * 0.7 : 0;
-          const targetDry = Math.max(0, Math.min(1.0, lowInkDry * 0.8 + speedDry * 0.5 + lowPressureDry * 0.4));
+          const targetDry = clamp(lowInkDry * 0.8 + speedDry * 0.5 + lowPressureDry * 0.4, 0, 1.0);
           const nextDry = prevPt ? prevPt.dry * 0.6 + targetDry * 0.4 : targetDry;
 
           draftPts.push({
@@ -1166,7 +1286,8 @@
 
           lastRaw = { x: pt.x, y: pt.y, time: nowPerf };
           if (dist > 0) {
-            brushInkRemaining = Math.max(0, brushInkRemaining - Math.min(1.0, dist * 0.015));
+            const widthConsumptionScale = clamp(strokeBrushWidth / 24, 0.5, 1.8);
+            brushInkRemaining = Math.max(0, brushInkRemaining - Math.min(1.5, dist * 0.015 * widthConsumptionScale));
           }
         };
 
@@ -1179,6 +1300,9 @@
           smoothedSpeed = 0.25;
           strokeStartTime = performance.now();
           currentStrokeId = "str_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+          // 描画開始時点のサイズとプロファイルを固定
+          strokeBrushWidth = normalizeBrushWidth(currentBrushWidth, brushSize);
+          strokeBrushProfile = currentBrushProfile;
 
           const coalesced = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : [e];
           for (const ev of coalesced.length ? coalesced : [e]) {
@@ -1191,7 +1315,10 @@
               userId,
               targetPaperId: t.id,
               inkType,
-              brushSize,
+              brushWidth: strokeBrushWidth,
+              brushSize: strokeBrushWidth <= 12 ? "small" : "large",
+              brushProfile: strokeBrushProfile,
+              brushProfileVersion: 2,
               points: draftPts,
             },
             rand: createSeededRandom(currentStrokeId),
@@ -1220,7 +1347,10 @@
               userId,
               targetPaperId: t.id,
               inkType,
-              brushSize,
+              brushWidth: strokeBrushWidth,
+              brushSize: strokeBrushWidth <= 12 ? "small" : "large",
+              brushProfile: strokeBrushProfile,
+              brushProfileVersion: 2,
               points: draftPts,
             },
             rand: createSeededRandom(currentStrokeId),
@@ -1240,7 +1370,10 @@
               userId,
               targetPaperId: t.id,
               inkType,
-              brushSize,
+              brushWidth: strokeBrushWidth,
+              brushSize: strokeBrushWidth <= 12 ? "small" : "large",
+              brushProfile: strokeBrushProfile,
+              brushProfileVersion: 2,
               points: draftPts,
             };
             strokesByPaper[t.id] = [...(strokesByPaper[t.id] || []), stroke];
@@ -1404,6 +1537,7 @@
       const nextUrl = `${location.pathname}?room=${encodeURIComponent(roomId)}&mode=${mode}`;
       history.replaceState(null, "", nextUrl);
       document.getElementById("lobby").style.display = "none";
+      syncBrushWidthUI(currentBrushWidth);
       updateInkUI();
 
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
@@ -1450,6 +1584,7 @@
       };
     };
 
+    syncBrushWidthUI(currentBrushWidth);
     setInterval(renderCursors, 1000);
   </script>
 </body>
