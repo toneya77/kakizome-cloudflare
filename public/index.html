@@ -66,7 +66,7 @@
     .stage-wrap {
       flex: 1;
       position: relative;
-      overflow: hidden;
+      overflow: auto;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -368,6 +368,26 @@
     </div>
 
     <aside>
+      <div id="hostPaperPanel" class="panel" style="display:none;">
+        <h3>半紙サイズ一括変更（管理者）</h3>
+        <div id="paperScaleTargetLabel" style="font-family:sans-serif;font-size:11px;color:#d6d3d1;margin-bottom:6px;">
+          対象: 寄せ書き半紙
+        </div>
+        <div style="font-family:sans-serif;font-size:11px;color:#e7e5e4;display:flex;justify-content:space-between;align-items:center;">
+          <span>サイズ倍率: <strong id="valPaperScale" style="color:#fbbf24;">100</strong>%</span>
+          <input id="inputPaperScaleNum" type="number" min="50" max="200" step="5" value="100" />
+        </div>
+        <div class="row" style="margin-top:6px;">
+          <input id="inputPaperScaleRange" type="range" min="50" max="200" step="5" value="100" />
+        </div>
+        <div class="preset-row">
+          <button type="button" class="preset-btn paper-scale-preset" data-scale="75">75%</button>
+          <button type="button" class="preset-btn paper-scale-preset active-preset" data-scale="100">100%</button>
+          <button type="button" class="preset-btn paper-scale-preset" data-scale="125">125%</button>
+          <button type="button" class="preset-btn paper-scale-preset" data-scale="150">150%</button>
+        </div>
+      </div>
+
       <div class="panel">
         <h3>すずり（海・陸・墨すり）</h3>
         <div class="suzuri-wood-frame">
@@ -378,7 +398,7 @@
             </div>
             <div id="umi" class="umi">
               <span class="stone-tag" style="position:relative;z-index:2;color:#fef3c7;">海（墨溜まり）</span>
-              <div id="umiLiquid" class="umi-liquid" style="height:35%;"></div>
+              <div id="umiLiquid" class="umi-liquid" style="height:42%;"></div>
             </div>
             <div id="inkStick" class="ink-stick" style="left:128px;top:62px;">玄龍墨</div>
           </div>
@@ -386,9 +406,8 @@
 
         <div style="margin-top:10px;font-family:sans-serif;font-size:11px;line-height:1.7;color:#d6d3d1;">
           <div style="display:flex;justify-content:space-between;">
-            <span>水量: <strong id="valWater">30</strong>%</span>
-            <span>擦り: <strong id="valRub">35</strong>%</span>
-            <span>濃さ: <strong id="valDensity" style="color:#fbbf24;">42</strong>%</span>
+            <span>墨の濃度: <strong id="valDensity" style="color:#fbbf24;">42</strong>%</span>
+            <span>海（墨量）: <strong id="valInkVolume">42</strong>%</span>
           </div>
           <div style="margin-top:4px;display:flex;justify-content:space-between;">
             <span>筆の墨残量</span>
@@ -400,7 +419,7 @@
         </div>
 
         <div class="row" style="margin-top:10px;">
-          <button id="btnWater" style="flex:1;">水差しで注水</button>
+          <button id="btnWater" style="flex:1;">水差しで注水（-10%）</button>
           <button id="btnDip" class="primary" style="flex:1;">筆に墨を浸す</button>
         </div>
       </div>
@@ -415,11 +434,11 @@
           <input id="inputBrushWidthRange" type="range" min="3" max="64" step="1" value="24" />
         </div>
         <div class="preset-row">
-          <button type="button" class="preset-btn" data-width="6">極細6</button>
-          <button type="button" class="preset-btn" data-width="9">細筆9</button>
-          <button type="button" class="preset-btn" data-width="16">中筆16</button>
-          <button type="button" class="preset-btn active-preset" data-width="24">大筆24</button>
-          <button type="button" class="preset-btn" data-width="40">太筆40</button>
+          <button type="button" class="preset-btn brush-preset" data-width="6">極細6</button>
+          <button type="button" class="preset-btn brush-preset" data-width="9">細筆9</button>
+          <button type="button" class="preset-btn brush-preset" data-width="16">中筆16</button>
+          <button type="button" class="preset-btn brush-preset active-preset" data-width="24">大筆24</button>
+          <button type="button" class="preset-btn brush-preset" data-width="40">太筆40</button>
         </div>
 
         <div class="row" style="margin-top:10px;">
@@ -454,6 +473,11 @@
     const MAX_BRUSH_WIDTH = 64;
     const DEFAULT_BRUSH_WIDTH = 24;
 
+    const BASE_GROUP_W = 920;
+    const BASE_GROUP_H = 640;
+    const BASE_INDIVIDUAL_W = 280;
+    const BASE_INDIVIDUAL_H = 390;
+
     const userId = "usr_" + Math.random().toString(36).slice(2, 10);
     let myNickname = "書初め太郎";
     let roomId = "";
@@ -466,14 +490,17 @@
     let cursors = {};
     let showCursors = true;
 
-    let waterLevel = 30;
-    let rubProgress = 35;
-    let inkVolume = 35;
+    // 簡略化した硯・墨状態（こすると濃度上昇、注水で10%ずつ減少）
+    let inkConcentration = 42; // 10〜100 (%)
+    let inkVolume = 42;        // 10〜100 (%)
     let brushInkRemaining = 85;
     let inkType = "black";
     let currentBrushWidth = DEFAULT_BRUSH_WIDTH;
-    let brushSize = "large"; // 旧互換用
-    let currentBrushProfile = "current48"; // "current48" | "reference14"
+    let brushSize = "large";
+    let currentBrushProfile = "current48";
+
+    // 半紙サイズ倍率（%）
+    let paperScalePct = 100;
 
     let scale = 1;
     let panX = 0;
@@ -513,7 +540,7 @@
       document.getElementById("inputBrushWidthNum").value = currentBrushWidth;
       document.getElementById("inputBrushWidthRange").value = currentBrushWidth;
 
-      document.querySelectorAll(".preset-btn").forEach((btn) => {
+      document.querySelectorAll(".brush-preset").forEach((btn) => {
         const w = Number(btn.dataset.width);
         btn.classList.toggle("active-preset", w === currentBrushWidth);
       });
@@ -522,28 +549,74 @@
       document.getElementById("btnSizeSmall").classList.toggle("primary", currentBrushWidth === 9);
     }
 
+    function syncPaperScaleUI(nextPct) {
+      const clamped = Math.round(clamp(Number(nextPct) || 100, 50, 200));
+      paperScalePct = clamped;
+      document.getElementById("valPaperScale").textContent = clamped;
+      document.getElementById("inputPaperScaleNum").value = clamped;
+      document.getElementById("inputPaperScaleRange").value = clamped;
+      document.getElementById("paperScaleTargetLabel").textContent =
+        mode === "group" ? "対象: 寄せ書きの半紙（1枚）" : "対象: 個人半紙モードの全半紙（一括）";
+
+      document.querySelectorAll(".paper-scale-preset").forEach((btn) => {
+        btn.classList.toggle("active-preset", Number(btn.dataset.scale) === clamped);
+      });
+    }
+
+    function applyPaperScaleChange(nextPct, broadcast = true) {
+      const clamped = Math.round(clamp(Number(nextPct) || 100, 50, 200));
+      const prevRatio = paperScalePct / 100;
+      const nextRatio = clamped / 100;
+      const ratioDelta = prevRatio > 0 ? nextRatio / prevRatio : 1;
+
+      if (Math.abs(ratioDelta - 1) > 0.0001) {
+        for (const pid of Object.keys(strokesByPaper)) {
+          strokesByPaper[pid] = (strokesByPaper[pid] || []).map((st) => ({
+            ...st,
+            brushWidth: st.brushWidth ? Number(clamp(st.brushWidth * ratioDelta, 3, 120).toFixed(1)) : st.brushWidth,
+            points: (st.points || []).map((pt) => ({
+              ...pt,
+              x: Number((pt.x * ratioDelta).toFixed(1)),
+              y: Number((pt.y * ratioDelta).toFixed(1)),
+              w: Number(Math.max(1.5, pt.w * ratioDelta).toFixed(1)),
+            })),
+          }));
+          dirtyPapers.add(pid);
+        }
+      }
+
+      syncPaperScaleUI(clamped);
+      renderAllPapers();
+
+      if (broadcast && me?.isHost && ws?.readyState === 1) {
+        ws.send(JSON.stringify({
+          type: "canvas_action",
+          action: "SET_PAPER_SCALE",
+          scalePct: clamped,
+          targetMode: mode,
+        }));
+      }
+    }
+
     function getInkDensity() {
-      const rubFactor = rubProgress / 100;
-      const waterDilution = 1 - (waterLevel / 100) * 0.78;
-      const raw = rubFactor * 1.15 * waterDilution;
-      return Math.max(0.15, Math.min(1.0, Number(raw.toFixed(2))));
+      return Number(clamp(inkConcentration / 100, 0.1, 1.0).toFixed(2));
     }
 
     function updateInkUI() {
       const density = getInkDensity();
-      document.getElementById("valWater").textContent = waterLevel;
-      document.getElementById("valRub").textContent = Math.round(rubProgress);
-      document.getElementById("valDensity").textContent = Math.round(density * 100);
+      const pct = Math.round(density * 100);
+      document.getElementById("valDensity").textContent = pct;
+      document.getElementById("valInkVolume").textContent = Math.round(inkVolume);
       document.getElementById("valBrush").textContent = Math.round(brushInkRemaining) + "%";
       document.getElementById("brushGaugeFill").style.width = Math.round(brushInkRemaining) + "%";
 
       const liquid = document.getElementById("umiLiquid");
       liquid.style.height = Math.max(14, Math.min(100, Math.round(inkVolume))) + "%";
-      liquid.style.backgroundColor = `rgba(${INK_RGB[inkType]}, ${Math.max(0.16, density)})`;
+      liquid.style.backgroundColor = `rgba(${INK_RGB[inkType]}, ${Math.max(0.14, density)})`;
 
       const stain = document.getElementById("rubStain");
-      stain.style.opacity = Math.min(0.85, (rubProgress / 100) * 0.9);
-      stain.style.background = `radial-gradient(ellipse at center, rgba(${INK_RGB[inkType]}, 0.9) 0%, rgba(${INK_RGB[inkType]}, 0) 72%)`;
+      stain.style.opacity = Math.min(0.88, density * 0.92);
+      stain.style.background = `radial-gradient(ellipse at center, rgba(${INK_RGB[inkType]}, 0.92) 0%, rgba(${INK_RGB[inkType]}, 0) 72%)`;
 
       const stick = document.getElementById("inkStick");
       stick.textContent = inkType === "black" ? "玄龍墨" : inkType === "red" ? "朱雀墨" : "金箔墨";
@@ -554,7 +627,7 @@
           : "linear-gradient(160deg, #ca8a04 0%, #854d0e 55%, #422006 100%)";
     }
 
-    // すずりで円を描いて擦る処理
+    // すずりで墨をこすると濃度が上がる（簡略化仕様）
     (() => {
       const suzuri = document.getElementById("suzuri");
       const stick = document.getElementById("inkStick");
@@ -590,8 +663,9 @@
           if (absDiff > 0.01) {
             stickDeg = (stickDeg + (diff * 180) / Math.PI * 0.35) % 360;
             stick.style.transform = `translate(-50%, -50%) rotate(${stickDeg}deg)`;
-            rubProgress = Math.min(100, rubProgress + (absDiff / (Math.PI * 2)) * 20);
-            inkVolume = Math.min(100, inkVolume + (absDiff / (Math.PI * 2)) * 14 * (0.4 + waterLevel / 100));
+            const turnRatio = absDiff / (Math.PI * 2);
+            inkConcentration = clamp(inkConcentration + turnRatio * 24, 10, 100);
+            inkVolume = clamp(inkVolume + turnRatio * 12, 10, 100);
             updateInkUI();
           }
         }
@@ -603,11 +677,11 @@
       stick.addEventListener("pointercancel", stopDrag);
     })();
 
+    // 水差しで注水：濃度が10%ずつ下がる
     document.getElementById("btnWater").onclick = () => {
       if (me?.role !== "writer") return;
-      waterLevel = Math.min(100, waterLevel + 20);
-      inkVolume = Math.min(100, inkVolume + 15);
-      rubProgress = Math.max(15, Number((rubProgress * 0.85).toFixed(1)));
+      inkConcentration = clamp(inkConcentration - 10, 10, 100);
+      inkVolume = clamp(inkVolume + 10, 10, 100);
       updateInkUI();
 
       const umi = document.getElementById("umi");
@@ -617,11 +691,28 @@
       setTimeout(() => ripple.remove(), 800);
     };
 
+    // 筆に墨を浸す機能はそのまま維持
     document.getElementById("btnDip").onclick = () => {
       if (me?.role !== "writer" || inkVolume <= 0) return;
       brushInkRemaining = 100;
       updateInkUI();
     };
+
+    // 管理者：半紙サイズ一括変更UIイベント
+    document.getElementById("inputPaperScaleRange").addEventListener("input", (e) => {
+      if (!me?.isHost) return;
+      applyPaperScaleChange(e.target.value, true);
+    });
+    document.getElementById("inputPaperScaleNum").addEventListener("change", (e) => {
+      if (!me?.isHost) return;
+      applyPaperScaleChange(e.target.value, true);
+    });
+    document.querySelectorAll(".paper-scale-preset").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (!me?.isHost) return;
+        applyPaperScaleChange(Number(btn.dataset.scale), true);
+      });
+    });
 
     // 任意筆サイズUIイベント
     document.getElementById("inputBrushWidthRange").addEventListener("input", (e) => {
@@ -630,7 +721,7 @@
     document.getElementById("inputBrushWidthNum").addEventListener("change", (e) => {
       syncBrushWidthUI(e.target.value);
     });
-    document.querySelectorAll(".preset-btn").forEach((btn) => {
+    document.querySelectorAll(".brush-preset").forEach((btn) => {
       btn.addEventListener("click", () => {
         syncBrushWidthUI(Number(btn.dataset.width));
       });
@@ -757,10 +848,11 @@
       return result;
     }
 
-    let paperFiberPatternCanvas = null;
+    const paperFiberCacheBySize = new Map();
     function getPaperFiberCanvas(w, h) {
-      if (paperFiberPatternCanvas && paperFiberPatternCanvas.width === w && paperFiberPatternCanvas.height === h) {
-        return paperFiberPatternCanvas;
+      const key = `${w}x${h}`;
+      if (paperFiberCacheBySize.has(key)) {
+        return paperFiberCacheBySize.get(key);
       }
       const c = document.createElement("canvas");
       c.width = w;
@@ -770,8 +862,9 @@
       ctx.fillRect(0, 0, w, h);
 
       const rand = createSeededRandom(`paper_${w}_${h}`);
+      const fiberCount = Math.max(180, Math.min(900, Math.round((w * h) / 1400)));
       ctx.save();
-      for (let i = 0; i < 420; i++) {
+      for (let i = 0; i < fiberCount; i++) {
         const fx = rand() * w;
         const fy = rand() * h;
         const ang = (rand() - 0.5) * Math.PI;
@@ -784,7 +877,7 @@
         ctx.stroke();
       }
       ctx.restore();
-      paperFiberPatternCanvas = c;
+      paperFiberCacheBySize.set(key, c);
       return c;
     }
 
@@ -796,7 +889,7 @@
       const baseRefW = getStrokeBaseWidth(stroke);
       const rgb = INK_RGB[stroke.inkType] || INK_RGB.black;
       const bristles = getBristleSpecs(stroke.strokeId, profileKey);
-      const minBristleRadius = Math.max(0.65, Math.min(1.4, baseRefW * 0.06));
+      const minBristleRadius = Math.max(0.65, Math.min(1.6, baseRefW * 0.06));
 
       if (rawPts.length === 1) {
         const pt = rawPts[0];
@@ -857,7 +950,6 @@
 
         let entryFactor = 1.0;
         if (isRef14) {
-          // 参考サイト分析：入りの段階的立ち上がり（約0.55 -> 0.88 -> 1.05）
           if (progress < 0.03) entryFactor = 0.55;
           else if (progress < 0.065) entryFactor = 0.88;
           else if (progress < 0.1) entryFactor = 1.05;
@@ -908,7 +1000,6 @@
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
 
-      // 1. 輪郭に沿った微細にじみ（サイズ比例でスケール）
       for (let i = 1; i < n; i++) {
         const g0 = geom[i - 1];
         const g1 = geom[i];
@@ -924,7 +1015,6 @@
         }
       }
 
-      // 2. 左右非対称輪郭ポリゴン
       for (let i = 1; i < n; i++) {
         const g0 = geom[i - 1];
         const g1 = geom[i];
@@ -954,7 +1044,6 @@
         ctx.fill();
       }
 
-      // 3. 毛束描画（current48は16グループ、reference14は14本代表サンプル）
       const groupStride = isRef14 ? 1 : baseRefW <= 7 ? 4 : 3;
       for (let gIdx = 0; gIdx < bristles.length; gIdx += groupStride) {
         const b = bristles[gIdx];
@@ -1030,7 +1119,6 @@
         }
       }
 
-      // 4. 墨だまり（止め・方向転換時にサイズ比例で描画）
       for (let i = 2; i < n; i++) {
         const g = geom[i];
         const isEndStop = i === n - 1 && g.pressure >= 0.48 && g.pt.dry < 0.42;
@@ -1129,15 +1217,21 @@
       document.getElementById("btnSaveMemorial").style.display = mode === "individual" ? "inline-block" : "none";
       stage.style.transform = mode === "individual" ? `translate(${panX}px,${panY}px) scale(${scale})` : "none";
 
+      const pRatio = paperScalePct / 100;
+      const groupW = Math.round(BASE_GROUP_W * pRatio);
+      const groupH = Math.round(BASE_GROUP_H * pRatio);
+      const indivW = Math.round(BASE_INDIVIDUAL_W * pRatio);
+      const indivH = Math.round(BASE_INDIVIDUAL_H * pRatio);
+
       const targets = mode === "group"
-        ? [{ id: "group_canvas", title: "寄せ書き大判半紙", w: 920, h: 640, canDrawHere: me?.role === "writer", isMine: false, isOnline: true }]
+        ? [{ id: "group_canvas", title: `寄せ書き大判半紙 (${paperScalePct}%)`, w: groupW, h: groupH, canDrawHere: me?.role === "writer", isMine: false, isOnline: true }]
         : paperOwners.map((owner) => {
             const online = participants.some((p) => p.userId === owner.userId);
             return {
               id: owner.userId,
               title: `${owner.nickname} の半紙`,
-              w: 280,
-              h: 390,
+              w: indivW,
+              h: indivH,
               canDrawHere: me?.role === "writer" && owner.userId === userId,
               isMine: owner.userId === userId,
               isOnline: online,
@@ -1266,7 +1360,7 @@
           const nextW = prevPt ? prevPt.w * 0.65 + targetW * 0.35 : targetW;
 
           const slowInkBoost = smoothedSpeed < 0.25 ? (0.25 - smoothedSpeed) * 0.14 : 0;
-          const targetA = clamp((getInkDensity() + slowInkBoost) * (0.7 + 0.3 * inkRatio), 0.15, 1.0);
+          const targetA = clamp((getInkDensity() + slowInkBoost) * (0.7 + 0.3 * inkRatio), 0.1, 1.0);
           const nextA = prevPt ? prevPt.a * 0.65 + targetA * 0.35 : targetA;
 
           const lowInkDry = inkRatio < 0.45 ? Math.pow((0.45 - inkRatio) / 0.45, 1.2) : 0;
@@ -1300,7 +1394,6 @@
           smoothedSpeed = 0.25;
           strokeStartTime = performance.now();
           currentStrokeId = "str_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
-          // 描画開始時点のサイズとプロファイルを固定
           strokeBrushWidth = normalizeBrushWidth(currentBrushWidth, brushSize);
           strokeBrushProfile = currentBrushProfile;
 
@@ -1457,6 +1550,8 @@
       document.getElementById("roleBadge").textContent = me?.role === "spectator" ? "【観戦モード】" : me?.isHost ? "【管理者】" : "";
       document.getElementById("modeSelect").style.display = me?.isHost ? "inline-block" : "none";
       document.getElementById("modeSelect").value = mode;
+      document.getElementById("hostPaperPanel").style.display = me?.isHost ? "block" : "none";
+      syncPaperScaleUI(paperScalePct);
     }
 
     document.getElementById("btnZoomIn").onclick = () => { scale = Math.min(2.2, Number((scale + 0.15).toFixed(2))); document.getElementById("zoomLabel").textContent = Math.round(scale * 100) + "%"; renderAllPapers(); };
@@ -1538,6 +1633,7 @@
       history.replaceState(null, "", nextUrl);
       document.getElementById("lobby").style.display = "none";
       syncBrushWidthUI(currentBrushWidth);
+      syncPaperScaleUI(paperScalePct);
       updateInkUI();
 
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
@@ -1549,6 +1645,7 @@
           mode = msg.mode || mode;
           strokesByPaper = msg.strokesByPaper || {};
           paperOwners = msg.paperOwners || [];
+          renderMembers();
           renderAllPapers();
         } else if (msg.type === "participants") {
           participants = msg.participants || [];
@@ -1579,12 +1676,17 @@
             mode = msg.newMode;
             renderMembers();
             renderAllPapers();
+          } else if (msg.action === "SET_PAPER_SCALE") {
+            if (typeof msg.scalePct === "number") {
+              applyPaperScaleChange(msg.scalePct, false);
+            }
           }
         }
       };
     };
 
     syncBrushWidthUI(currentBrushWidth);
+    syncPaperScaleUI(paperScalePct);
     setInterval(renderCursors, 1000);
   </script>
 </body>
