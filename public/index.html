@@ -588,14 +588,14 @@
         specs.push({
           id: i,
           basePos,
-          widthRatio: 0.65 + rand() * 0.75,
-          lengthFactor: 0.88 + rand() * 0.24,
-          inkLoad: Math.max(0.35, Math.min(1.0, 1.05 - distFromCenter * 0.42 + (rand() - 0.5) * 0.2)),
-          alphaScale: Math.max(0.25, Math.min(1.0, 0.95 - distFromCenter * 0.35 + (rand() - 0.5) * 0.15)),
-          followLag: 0.25 + distFromCenter * 0.55 + rand() * 0.2,
-          spreadFactor: 0.55 + distFromCenter * 0.75 + rand() * 0.2,
-          offsetBias: (rand() - 0.5) * 0.16,
-          drySusceptibility: Math.min(1, distFromCenter * 0.65 + rand() * 0.45),
+          widthRatio: 0.72 + rand() * 0.56,
+          lengthFactor: 0.9 + rand() * 0.2,
+          inkLoad: Math.max(0.45, Math.min(1.0, 1.0 - distFromCenter * 0.32 + (rand() - 0.5) * 0.16)),
+          alphaScale: Math.max(0.35, Math.min(1.0, 0.95 - distFromCenter * 0.28 + (rand() - 0.5) * 0.12)),
+          followLag: 0.25 + distFromCenter * 0.45 + rand() * 0.15,
+          spreadFactor: 0.65 + distFromCenter * 0.55 + rand() * 0.15,
+          offsetBias: (rand() - 0.5) * 0.12,
+          drySusceptibility: Math.min(1, distFromCenter * 0.6 + rand() * 0.4),
         });
       }
       bristleProfileCache.set(key, specs);
@@ -693,15 +693,15 @@
         ctx.save();
         if (pt.a < 0.68) {
           ctx.beginPath();
-          ctx.ellipse(pt.x, pt.y, baseR * 1.28, baseR * 1.18, 0.2, 0, Math.PI * 2);
-          ctx.fillStyle = `rgba(${rgb}, ${Math.max(0.03, (0.68 - pt.a) * 0.22).toFixed(3)})`;
+          ctx.ellipse(pt.x, pt.y, baseR * 1.18, baseR * 1.12, 0.2, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(${rgb}, ${Math.max(0.03, (0.68 - pt.a) * 0.2).toFixed(3)})`;
           ctx.fill();
         }
         for (let i = 0; i < BRISTLE_COUNT; i += 2) {
           const b = bristles[i];
-          const ox = b.basePos * baseR * 0.65 + b.offsetBias * baseR;
-          const oy = b.offsetBias * baseR * 0.8;
-          const r = Math.max(0.9, baseR * 0.32 * b.widthRatio);
+          const ox = b.basePos * baseR * 0.55 + b.offsetBias * baseR;
+          const oy = b.offsetBias * baseR * 0.6;
+          const r = Math.max(0.9, baseR * 0.3 * b.widthRatio);
           const alpha = Math.max(0.08, Math.min(1, pt.a * b.inkLoad * (1 - pt.dry * b.drySusceptibility * 0.5)));
           ctx.beginPath();
           ctx.arc(pt.x + ox, pt.y + oy, r, 0, Math.PI * 2);
@@ -738,40 +738,43 @@
         const normY = dirX;
 
         const cross = (v1x / len1) * (v2y / len2) - (v1y / len1) * (v2x / len2);
-        const turnSharpness = Math.min(1, Math.abs(cross) * 1.6);
+        const turnSharpness = Math.min(1, Math.abs(cross) * 1.2);
 
         const progress = i / Math.max(1, n - 1);
-        const pressure = curr.p ?? Math.max(0.15, Math.min(1, (curr.w || 10) / 28));
+        const pressure = curr.p ?? 0.5;
 
+        // 入り（始点付近）：差を穏やかに設定
         let entryFactor = 1.0;
-        if (progress < 0.1) {
-          const k = progress / 0.1;
-          entryFactor = 0.68 + 0.38 * Math.sin(k * Math.PI * 0.6);
+        if (progress < 0.08) {
+          const k = progress / 0.08;
+          entryFactor = 0.84 + 0.16 * Math.sin(k * Math.PI * 0.5);
         }
 
+        // 払い vs 止め（終点付近）：差を穏やかに設定
         let exitFactor = 1.0;
         const tailDist = Math.hypot(pts[n - 1].x - pts[Math.max(0, n - 4)].x, pts[n - 1].y - pts[Math.max(0, n - 4)].y);
-        const isSweepingTail = tailDist > 14 && curr.dry > 0.25;
-        if (progress > 0.76) {
-          const u = (progress - 0.76) / 0.24;
+        const isSweepingTail = tailDist > 16 && curr.dry > 0.3;
+        if (progress > 0.82) {
+          const u = (progress - 0.82) / 0.18;
           if (isSweepingTail) {
-            exitFactor = Math.max(0.08, 1 - Math.pow(u, 1.45) * 0.92);
+            exitFactor = Math.max(0.32, 1 - Math.pow(u, 1.4) * 0.68);
           } else {
-            exitFactor = Math.max(0.45, 1 - Math.pow(u, 2.2) * 0.45);
+            exitFactor = Math.max(0.75, 1 - Math.pow(u, 2.0) * 0.25);
           }
         }
 
-        const halfBase = Math.max(0.9, (curr.w || 10) * 0.5 * entryFactor * exitFactor);
-        const pressureSpread = 1 + Math.max(0, pressure - 0.5) * 0.35;
+        const halfBase = Math.max(1.2, (curr.w || 10) * 0.5 * entryFactor * exitFactor);
+        // 筆圧による広がり差もマイルドに調整
+        const pressureSpread = 1 + (pressure - 0.5) * 0.14;
 
         const asymLeft =
           halfBase *
           pressureSpread *
-          (1 + Math.max(0, -cross) * 0.22 + turnSharpness * 0.08 + (rand() - 0.5) * 0.05);
+          (1 + Math.max(0, -cross) * 0.12 + turnSharpness * 0.04 + (rand() - 0.5) * 0.03);
         const asymRight =
           halfBase *
           pressureSpread *
-          (1 + Math.max(0, cross) * 0.22 + turnSharpness * 0.08 + (rand() - 0.5) * 0.05);
+          (1 + Math.max(0, cross) * 0.12 + turnSharpness * 0.04 + (rand() - 0.5) * 0.03);
 
         geom.push({
           pt: curr,
@@ -800,8 +803,8 @@
           ctx.beginPath();
           ctx.moveTo(g0.pt.x, g0.pt.y);
           ctx.lineTo(g1.pt.x, g1.pt.y);
-          ctx.strokeStyle = `rgba(${rgb}, ${(bleedFactor * 0.24).toFixed(3)})`;
-          ctx.lineWidth = (g1.asymLeft + g1.asymRight) * (1.12 + bleedFactor * 0.45);
+          ctx.strokeStyle = `rgba(${rgb}, ${(bleedFactor * 0.22).toFixed(3)})`;
+          ctx.lineWidth = (g1.asymLeft + g1.asymRight) * (1.08 + bleedFactor * 0.35);
           ctx.stroke();
         }
       }
@@ -810,8 +813,8 @@
         const g0 = geom[i - 1];
         const g1 = geom[i];
         const segAlpha = Math.max(
-          0.05,
-          Math.min(1, g1.pt.a * (1 - g1.pt.dry * 0.58) * (0.94 + g1.pressure * 0.12))
+          0.06,
+          Math.min(1, g1.pt.a * (1 - g1.pt.dry * 0.55) * (0.96 + g1.pressure * 0.08))
         );
 
         const lx0 = g0.pt.x + g0.normX * g0.asymLeft;
@@ -848,21 +851,21 @@
           const g = geom[i];
           const pt = g.pt;
 
-          const lagPx = b.followLag * (1.2 + g.turnSharpness * 2.4);
+          const lagPx = b.followLag * (1.0 + g.turnSharpness * 1.4);
           const spreadMult =
             1 +
-            Math.max(0, g.pressure - 0.45) * 0.4 * b.spreadFactor +
-            g.turnSharpness * 0.32 * b.spreadFactor;
+            (g.pressure - 0.5) * 0.2 * b.spreadFactor +
+            g.turnSharpness * 0.18 * b.spreadFactor;
 
           const lateralOffset =
             (b.basePos * spreadMult + b.offsetBias) *
-            ((b.basePos >= 0 ? g.asymRight : g.asymLeft) * 0.88);
+            ((b.basePos >= 0 ? g.asymRight : g.asymLeft) * 0.86);
 
           const bx = pt.x - g.dirX * lagPx + g.normX * lateralOffset;
           const by = pt.y - g.dirY * lagPx + g.normY * lateralOffset;
 
-          const streakDry = Math.max(0, pt.dry * 0.85 + (1 - g.pressure) * 0.25) * groupDryGain;
-          const isSkipped = streakDry > 0.28 && rand() < streakDry * 0.65;
+          const streakDry = Math.max(0, pt.dry * 0.8 + (1 - g.pressure) * 0.18) * groupDryGain;
+          const isSkipped = streakDry > 0.3 && rand() < streakDry * 0.6;
 
           if (isSkipped) {
             if (penDown) {
@@ -876,10 +879,10 @@
           }
 
           const localInk = Math.max(
-            0.06,
-            Math.min(1, pt.a * b.inkLoad * b.alphaScale * (1 - streakDry * 0.4))
+            0.08,
+            Math.min(1, pt.a * b.inkLoad * b.alphaScale * (1 - streakDry * 0.38))
           );
-          const localW = Math.max(0.7, (pt.w * 0.11) * b.widthRatio * (0.75 + g.pressure * 0.45));
+          const localW = Math.max(0.8, (pt.w * 0.11) * b.widthRatio * (0.88 + g.pressure * 0.22));
 
           if (!penDown) {
             ctx.moveTo(bx, by);
@@ -907,21 +910,21 @@
 
       for (let i = 2; i < n; i++) {
         const g = geom[i];
-        const isEndStop = i === n - 1 && g.pressure >= 0.48 && g.pt.dry < 0.45;
-        const isSharpTurn = g.turnSharpness > 0.55 && i % 4 === 0;
+        const isEndStop = i === n - 1 && g.pressure >= 0.5 && g.pt.dry < 0.4;
+        const isSharpTurn = g.turnSharpness > 0.6 && i % 5 === 0;
         if (!isEndStop && !isSharpTurn) continue;
 
         const poolRadius = Math.max(
-          2.5,
-          ((g.asymLeft + g.asymRight) * 0.5) * (0.55 + g.pressure * 0.35)
+          2.2,
+          ((g.asymLeft + g.asymRight) * 0.5) * (0.45 + g.pressure * 0.2)
         );
-        const poolAlpha = Math.max(0.08, Math.min(0.65, g.pt.a * 0.42));
+        const poolAlpha = Math.max(0.08, Math.min(0.55, g.pt.a * 0.36));
 
         ctx.beginPath();
         const lobes = 7;
         for (let k = 0; k <= lobes; k++) {
           const ang = (k / lobes) * Math.PI * 2;
-          const radMod = 0.72 + 0.38 * Math.sin(ang * 2.3 + i) + (rand() - 0.5) * 0.16;
+          const radMod = 0.75 + 0.32 * Math.sin(ang * 2.3 + i) + (rand() - 0.5) * 0.14;
           const px = g.pt.x + Math.cos(ang) * poolRadius * radMod;
           const py = g.pt.y + Math.sin(ang) * poolRadius * radMod * 0.85;
           if (k === 0) ctx.moveTo(px, py);
@@ -1091,7 +1094,7 @@
         let drawing = false;
         let draftPts = [];
         let lastRaw = null;
-        let smoothedSpeed = 0;
+        let smoothedSpeed = 0.25;
         let strokeStartTime = 0;
         let lastCursorSent = 0;
         let currentStrokeId = "";
@@ -1102,15 +1105,16 @@
           return { x: (clientX - rect.left) / s, y: (clientY - rect.top) / s };
         };
 
+        // 筆圧計算（ペンタブ実筆圧 or マウス疑似筆圧：差を抑えた自然な範囲）
         const computePressure = (rawEvent, instantSpeed, elapsedMs) => {
           if (rawEvent.pointerType === "pen" && typeof rawEvent.pressure === "number" && rawEvent.pressure > 0) {
-            return Math.max(0.05, Math.min(1.0, rawEvent.pressure));
+            return Math.max(0.2, Math.min(1.0, rawEvent.pressure));
           }
-          const warmup = Math.min(1, elapsedMs / 140);
-          const speedFactor = Math.max(0.25, Math.min(1.0, 1.12 - instantSpeed * 0.42));
-          const inkFactor = 0.65 + 0.35 * (brushInkRemaining / 100);
-          const sizeFactor = brushSize === "large" ? 1.05 : 0.88;
-          return Math.max(0.12, Math.min(1.0, Number((warmup * speedFactor * inkFactor * sizeFactor).toFixed(2))));
+          const warmup = 0.72 + 0.28 * Math.min(1, elapsedMs / 160);
+          const speedFactor = Math.max(0.62, Math.min(1.0, 1.04 - instantSpeed * 0.18));
+          const inkFactor = 0.82 + 0.18 * (brushInkRemaining / 100);
+          const sizeFactor = brushSize === "large" ? 1.02 : 0.94;
+          return Math.max(0.35, Math.min(0.95, Number((warmup * speedFactor * inkFactor * sizeFactor).toFixed(2))));
         };
 
         const appendSamplePoint = (clientX, clientY, rawEvent) => {
@@ -1119,9 +1123,9 @@
           const prevRaw = lastRaw;
           const dist = prevRaw ? Math.hypot(pt.x - prevRaw.x, pt.y - prevRaw.y) : 0;
           const dt = prevRaw ? Math.max(1, nowPerf - prevRaw.time) : 16;
-          const instantSpeed = prevRaw ? dist / dt : 0;
+          const instantSpeed = prevRaw ? dist / dt : 0.25;
 
-          smoothedSpeed = smoothedSpeed * 0.65 + instantSpeed * 0.35;
+          smoothedSpeed = smoothedSpeed * 0.72 + instantSpeed * 0.28;
           const elapsed = nowPerf - strokeStartTime;
           const pressure = computePressure(rawEvent, smoothedSpeed, elapsed);
 
@@ -1129,31 +1133,32 @@
           const smoothX = prevPt ? prevPt.x * 0.25 + pt.x * 0.75 : pt.x;
           const smoothY = prevPt ? prevPt.y * 0.25 + pt.y * 0.75 : pt.y;
 
-          const baseW = brushSize === "large" ? 26 : 9;
+          const baseW = brushSize === "large" ? 24 : 9;
           const inkRatio = Math.max(0, brushInkRemaining / 100);
 
-          const speedWidthMod = Math.max(0.55, Math.min(1.2, 1.15 - smoothedSpeed * 0.28));
-          const pressureWidthMod = 0.35 + pressure * 0.95;
-          const targetW = baseW * pressureWidthMod * speedWidthMod * (0.72 + 0.28 * Math.pow(inkRatio, 0.5));
-          const nextW = prevPt ? prevPt.w * 0.55 + targetW * 0.45 : targetW * 0.85;
+          // 速度・筆圧による太さ変化をマイルドに調整
+          const speedWidthMod = Math.max(0.82, Math.min(1.1, 1.06 - smoothedSpeed * 0.12));
+          const pressureWidthMod = 0.74 + pressure * 0.36;
+          const targetW = baseW * pressureWidthMod * speedWidthMod * (0.85 + 0.15 * Math.pow(inkRatio, 0.5));
+          const nextW = prevPt ? prevPt.w * 0.65 + targetW * 0.35 : targetW;
 
-          const slowInkBoost = smoothedSpeed < 0.35 ? (0.35 - smoothedSpeed) * 0.22 : 0;
+          const slowInkBoost = smoothedSpeed < 0.25 ? (0.25 - smoothedSpeed) * 0.14 : 0;
           const targetA = Math.max(
             0.15,
-            Math.min(1.0, (getInkDensity() + slowInkBoost) * (0.65 + 0.35 * inkRatio))
+            Math.min(1.0, (getInkDensity() + slowInkBoost) * (0.7 + 0.3 * inkRatio))
           );
-          const nextA = prevPt ? prevPt.a * 0.6 + targetA * 0.4 : targetA;
+          const nextA = prevPt ? prevPt.a * 0.65 + targetA * 0.35 : targetA;
 
           const lowInkDry = inkRatio < 0.45 ? Math.pow((0.45 - inkRatio) / 0.45, 1.2) : 0;
-          const speedDry = smoothedSpeed > 1.05 ? Math.min(0.65, (smoothedSpeed - 1.05) * 0.42) : 0;
-          const lowPressureDry = pressure < 0.28 ? (0.28 - pressure) * 0.9 : 0;
-          const targetDry = Math.max(0, Math.min(1.0, lowInkDry * 0.8 + speedDry * 0.55 + lowPressureDry * 0.5));
-          const nextDry = prevPt ? prevPt.dry * 0.55 + targetDry * 0.45 : targetDry;
+          const speedDry = smoothedSpeed > 1.1 ? Math.min(0.6, (smoothedSpeed - 1.1) * 0.35) : 0;
+          const lowPressureDry = pressure < 0.35 ? (0.35 - pressure) * 0.7 : 0;
+          const targetDry = Math.max(0, Math.min(1.0, lowInkDry * 0.8 + speedDry * 0.5 + lowPressureDry * 0.4));
+          const nextDry = prevPt ? prevPt.dry * 0.6 + targetDry * 0.4 : targetDry;
 
           draftPts.push({
             x: Number(smoothX.toFixed(1)),
             y: Number(smoothY.toFixed(1)),
-            w: Number(Math.max(1.2, nextW).toFixed(1)),
+            w: Number(Math.max(1.5, nextW).toFixed(1)),
             a: Number(nextA.toFixed(2)),
             dry: Number(nextDry.toFixed(2)),
             p: pressure,
@@ -1161,7 +1166,7 @@
 
           lastRaw = { x: pt.x, y: pt.y, time: nowPerf };
           if (dist > 0) {
-            brushInkRemaining = Math.max(0, brushInkRemaining - Math.min(1.2, dist * 0.018));
+            brushInkRemaining = Math.max(0, brushInkRemaining - Math.min(1.0, dist * 0.015));
           }
         };
 
@@ -1171,7 +1176,7 @@
           drawing = true;
           draftPts = [];
           lastRaw = null;
-          smoothedSpeed = 0;
+          smoothedSpeed = 0.25;
           strokeStartTime = performance.now();
           currentStrokeId = "str_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
 
