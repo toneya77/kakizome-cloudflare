@@ -415,7 +415,6 @@
     let cursors = {};
     let showCursors = true;
 
-    // 墨・筆の状態（水注水で15%付近まで薄まり、擦りで濃くなる）
     let waterLevel = 30;
     let rubProgress = 35;
     let inkVolume = 35;
@@ -423,15 +422,13 @@
     let inkType = "black";
     let brushSize = "large";
 
-    // ズーム・パン
     let scale = 1;
     let panX = 0;
     let panY = 0;
 
-    // オフスクリーンキャッシュ・描画ループ管理
-    const committedCacheMap = new Map(); // paperId -> HTMLCanvasElement
+    const committedCacheMap = new Map();
     const dirtyPapers = new Set();
-    const activeDraftByPaper = new Map(); // paperId -> { stroke, rand }
+    const activeDraftByPaper = new Map();
     let rafScheduled = false;
 
     const INK_RGB = { black: "16,16,20", red: "190,34,26", gold: "178,132,26" };
@@ -468,7 +465,6 @@
           : "linear-gradient(160deg, #ca8a04 0%, #854d0e 55%, #422006 100%)";
     }
 
-    // すずりで円を描いて擦る処理
     (() => {
       const suzuri = document.getElementById("suzuri");
       const stick = document.getElementById("inkStick");
@@ -556,11 +552,8 @@
       });
     });
 
-    // =========================================================
-    // 高度化・リアル毛筆エンジン（PART 2〜8）
-    // =========================================================
     const BRISTLE_COUNT = 48;
-    const bristleProfileCache = new Map(); // strokeId -> Array<BristleSpec>
+    const bristleProfileCache = new Map();
 
     function createSeededRandom(seedStr) {
       let h = 2166136261 >>> 0;
@@ -578,10 +571,6 @@
       };
     }
 
-    /**
-     * ストロークごとに固定される仮想毛束（48本）のパラメータを生成・キャッシュ
-     * 描画中は維持され、毎回ランダム配置し直さない
-     */
     function getBristleSpecs(strokeId) {
       const key = String(strokeId || "default_bristle");
       if (bristleProfileCache.has(key)) {
@@ -590,33 +579,29 @@
       const rand = createSeededRandom(key + "_bristles_v2");
       const specs = [];
       for (let i = 0; i < BRISTLE_COUNT; i++) {
-        // -1.0（左端）〜 +1.0（右端）の初期位置（中央付近にやや密になる分布）
         const u1 = rand();
         const u2 = rand();
-        const gaussianApprox = (u1 + u2 - 1); // -1〜+1
+        const gaussianApprox = u1 + u2 - 1;
         const basePos = Math.max(-1, Math.min(1, gaussianApprox * 0.85 + (rand() * 2 - 1) * 0.25));
         const distFromCenter = Math.abs(basePos);
 
         specs.push({
           id: i,
-          basePos, // -1 〜 +1
-          widthRatio: 0.65 + rand() * 0.75, // 毛束ごとの太さ差
-          lengthFactor: 0.88 + rand() * 0.24, // 穂先の長さ差（払い・かすれ端の揃わなさ）
-          inkLoad: Math.max(0.35, Math.min(1.0, 1.05 - distFromCenter * 0.42 + (rand() - 0.5) * 0.2)), // 中心は濃く外側は薄め
+          basePos,
+          widthRatio: 0.65 + rand() * 0.75,
+          lengthFactor: 0.88 + rand() * 0.24,
+          inkLoad: Math.max(0.35, Math.min(1.0, 1.05 - distFromCenter * 0.42 + (rand() - 0.5) * 0.2)),
           alphaScale: Math.max(0.25, Math.min(1.0, 0.95 - distFromCenter * 0.35 + (rand() - 0.5) * 0.15)),
-          follow lag: 0.25 + distFromCenter * 0.55 + rand() * 0.2, // 追従性（外縁・先端ほどわずかに遅れる）
-          spreadFactor: 0.55 + distFromCenter * 0.75 + rand() * 0.2, // 筆圧接地時の広がりやすさ
-          offsetBias: (rand() - 0.5) * 0.16, // 個別の微細な位置オフセット
-          drySusceptibility: Math.min(1, distFromCenter * 0.65 + rand() * 0.45), // 飛白（かすれ）の出やすさ
+          followLag: 0.25 + distFromCenter * 0.55 + rand() * 0.2,
+          spreadFactor: 0.55 + distFromCenter * 0.75 + rand() * 0.2,
+          offsetBias: (rand() - 0.5) * 0.16,
+          drySusceptibility: Math.min(1, distFromCenter * 0.65 + rand() * 0.45),
         });
       }
       bristleProfileCache.set(key, specs);
       return specs;
     }
 
-    /**
-     * Catmull-Rom Spline による滑らかな座標補間
-     */
     function catmullRomPoint(p0, p1, p2, p3, t) {
       const t2 = t * t;
       const t3 = t2 * t;
@@ -664,9 +649,6 @@
       return result;
     }
 
-    /**
-     * 半紙の微細な紙繊維のテクスチャをオフスクリーン生成（1回のみ）
-     */
     let paperFiberPatternCanvas = null;
     function getPaperFiberCanvas(w, h) {
       if (paperFiberPatternCanvas && paperFiberPatternCanvas.width === w && paperFiberPatternCanvas.height === h) {
@@ -679,7 +661,6 @@
       ctx.fillStyle = "#fbf8f1";
       ctx.fillRect(0, 0, w, h);
 
-      // ごく控えめな和紙繊維・地合い
       const rand = createSeededRandom(`paper_${w}_${h}`);
       ctx.save();
       for (let i = 0; i < 420; i++) {
@@ -699,9 +680,6 @@
       return c;
     }
 
-    /**
-     * 左右非対称の輪郭・毛束追従・内部濃淡・飛白・墨だまり・にじみを描画
-     */
     function renderBrushPolygonStroke(ctx, stroke, rand) {
       const rawPts = stroke.points || [];
       if (rawPts.length === 0) return;
@@ -709,19 +687,16 @@
       const rgb = INK_RGB[stroke.inkType] || INK_RGB.black;
       const bristles = getBristleSpecs(stroke.strokeId);
 
-      // 単一点（点・とめ）の処理：完全な円ではなくわずかな毛束の広がり・にじみを表現
       if (rawPts.length === 1) {
         const pt = rawPts[0];
         const baseR = Math.max(1.8, (pt.w || 12) * 0.5);
         ctx.save();
-        // 薄い墨のにじみ
         if (pt.a < 0.68) {
           ctx.beginPath();
           ctx.ellipse(pt.x, pt.y, baseR * 1.28, baseR * 1.18, 0.2, 0, Math.PI * 2);
           ctx.fillStyle = `rgba(${rgb}, ${Math.max(0.03, (0.68 - pt.a) * 0.22).toFixed(3)})`;
           ctx.fill();
         }
-        // 毛束群で点を構成
         for (let i = 0; i < BRISTLE_COUNT; i += 2) {
           const b = bristles[i];
           const ox = b.basePos * baseR * 0.65 + b.offsetBias * baseR;
@@ -740,7 +715,6 @@
       const pts = expandSmoothPoints(rawPts);
       const n = pts.length;
 
-      // 各点の進行方向・法線・曲がり具合（曲率）・入り抜きテーパーを計算
       const geom = [];
       for (let i = 0; i < n; i++) {
         const curr = pts[i];
@@ -763,40 +737,33 @@
         const normX = -dirY;
         const normY = dirX;
 
-        // 外積で左右どちらに曲がっているかを判定（>0: 右回り/時計回り, <0: 左回り）
         const cross = (v1x / len1) * (v2y / len2) - (v1y / len1) * (v2x / len2);
         const turnSharpness = Math.min(1, Math.abs(cross) * 1.6);
 
         const progress = i / Math.max(1, n - 1);
         const pressure = curr.p ?? Math.max(0.15, Math.min(1, (curr.w || 10) / 28));
 
-        // 入り（始点付近）：最初は筆先がまとまり、すぐ筆圧が乗る
         let entryFactor = 1.0;
         if (progress < 0.1) {
           const k = progress / 0.1;
           entryFactor = 0.68 + 0.38 * Math.sin(k * Math.PI * 0.6);
         }
 
-        // 払い vs 止め（終点付近）：終端の移動速度・筆圧・かすれ度から判定
         let exitFactor = 1.0;
         const tailDist = Math.hypot(pts[n - 1].x - pts[Math.max(0, n - 4)].x, pts[n - 1].y - pts[Math.max(0, n - 4)].y);
         const isSweepingTail = tailDist > 14 && curr.dry > 0.25;
         if (progress > 0.76) {
           const u = (progress - 0.76) / 0.24;
           if (isSweepingTail) {
-            // 払い：毛束がまとまりながら鋭く収束
             exitFactor = Math.max(0.08, 1 - Math.pow(u, 1.45) * 0.92);
           } else {
-            // 止め：筆圧・墨だまりを保ちつつわずかに押さえて止める
             exitFactor = Math.max(0.45, 1 - Math.pow(u, 2.2) * 0.45);
           }
         }
 
         const halfBase = Math.max(0.9, (curr.w || 10) * 0.5 * entryFactor * exitFactor);
-        // 筆圧が高いほど左右輪郭が外へ広がる
         const pressureSpread = 1 + Math.max(0, pressure - 0.5) * 0.35;
 
-        // 毛束の偏りに応じた左右非対称の輪郭オフセット
         const asymLeft =
           halfBase *
           pressureSpread *
@@ -824,7 +791,6 @@
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
 
-      // 1. 紙に墨が染み込む「にじみ」（薄い墨ほど輪郭に沿って広がりやすく、濃い墨は控えめ）
       for (let i = 1; i < n; i++) {
         const g0 = geom[i - 1];
         const g1 = geom[i];
@@ -840,7 +806,6 @@
         }
       }
 
-      // 2. 左右非対称の毛筆輪郭ポリゴン（局所濃淡をセグメントごとに反映）
       for (let i = 1; i < n; i++) {
         const g0 = geom[i - 1];
         const g1 = geom[i];
@@ -869,8 +834,7 @@
         ctx.fill();
       }
 
-      // 3. 毛束シミュレーション（48本を16グループにまとめて描画し、追従・内部濃淡・飛白を表現）
-      const groupStride = 3; // 48 / 3 = 16グループ
+      const groupStride = 3;
       for (let gIdx = 0; gIdx < BRISTLE_COUNT; gIdx += groupStride) {
         const b = bristles[gIdx];
         const groupDryGain = Math.max(0, b.drySusceptibility - 0.25);
@@ -884,7 +848,6 @@
           const g = geom[i];
           const pt = g.pt;
 
-          // 毛束の追従：移動方向と逆向きにわずかに遅れ、急な方向転換では外側へ広がる
           const lagPx = b.followLag * (1.2 + g.turnSharpness * 2.4);
           const spreadMult =
             1 +
@@ -898,7 +861,6 @@
           const bx = pt.x - g.dirX * lagPx + g.normX * lateralOffset;
           const by = pt.y - g.dirY * lagPx + g.normY * lateralOffset;
 
-          // 飛白（かすれ）：墨が減る・筆圧が弱い・毛束の端側ほど毛束に沿って白抜けが発生
           const streakDry = Math.max(0, pt.dry * 0.85 + (1 - g.pressure) * 0.25) * groupDryGain;
           const isSkipped = streakDry > 0.28 && rand() < streakDry * 0.65;
 
@@ -913,7 +875,6 @@
             continue;
           }
 
-          // 毛束内部の濃淡（中心は濃く、外側はやや薄く、局所濃淡 pt.a を反映）
           const localInk = Math.max(
             0.06,
             Math.min(1, pt.a * b.inkLoad * b.alphaScale * (1 - streakDry * 0.4))
@@ -925,7 +886,6 @@
             penDown = true;
           } else {
             ctx.lineTo(bx, by);
-            // 濃淡や太さが大きく変わったら一度ストロークして局所濃淡を反映
             if (Math.abs(localInk - lastSegAlpha) > 0.12 || Math.abs(localW - lastSegWidth) > 0.8) {
               ctx.strokeStyle = `rgba(${rgb}, ${lastSegAlpha.toFixed(3)})`;
               ctx.lineWidth = lastSegWidth;
@@ -945,7 +905,6 @@
         }
       }
 
-      // 4. 墨だまり（止め・方向転換・高筆圧時に非円形の有機的形状で墨を溜める）
       for (let i = 2; i < n; i++) {
         const g = geom[i];
         const isEndStop = i === n - 1 && g.pressure >= 0.48 && g.pt.dry < 0.45;
@@ -981,9 +940,6 @@
       renderBrushPolygonStroke(ctx, stroke, rand);
     }
 
-    /**
-     * 確定済みストローク群をオフスクリーンCanvasに描画してキャッシュする
-     */
     function rebuildPaperCache(paperId, width, height) {
       let cache = committedCacheMap.get(paperId);
       if (!cache) {
@@ -1146,12 +1102,10 @@
           return { x: (clientX - rect.left) / s, y: (clientY - rect.top) / s };
         };
 
-        // 筆圧計算（ペンタブ実筆圧 or マウス疑似筆圧）
         const computePressure = (rawEvent, instantSpeed, elapsedMs) => {
           if (rawEvent.pointerType === "pen" && typeof rawEvent.pressure === "number" && rawEvent.pressure > 0) {
             return Math.max(0.05, Math.min(1.0, rawEvent.pressure));
           }
-          // マウス疑似筆圧：書き始めに立ち上がり、遅い送筆で強まり、速い動きや残墨低下で少し抑える
           const warmup = Math.min(1, elapsedMs / 140);
           const speedFactor = Math.max(0.25, Math.min(1.0, 1.12 - instantSpeed * 0.42));
           const inkFactor = 0.65 + 0.35 * (brushInkRemaining / 100);
@@ -1167,12 +1121,10 @@
           const dt = prevRaw ? Math.max(1, nowPerf - prevRaw.time) : 16;
           const instantSpeed = prevRaw ? dist / dt : 0;
 
-          // 速度の平滑化
           smoothedSpeed = smoothedSpeed * 0.65 + instantSpeed * 0.35;
           const elapsed = nowPerf - strokeStartTime;
           const pressure = computePressure(rawEvent, smoothedSpeed, elapsed);
 
-          // 座標の軽微な平滑化（反応速度と細字の再現性を保つため控えめ）
           const prevPt = draftPts[draftPts.length - 1];
           const smoothX = prevPt ? prevPt.x * 0.25 + pt.x * 0.75 : pt.x;
           const smoothY = prevPt ? prevPt.y * 0.25 + pt.y * 0.75 : pt.y;
@@ -1180,13 +1132,11 @@
           const baseW = brushSize === "large" ? 26 : 9;
           const inkRatio = Math.max(0, brushInkRemaining / 100);
 
-          // 速度と筆圧を組み合わせた筆幅（速度だけで決めない）
           const speedWidthMod = Math.max(0.55, Math.min(1.2, 1.15 - smoothedSpeed * 0.28));
           const pressureWidthMod = 0.35 + pressure * 0.95;
           const targetW = baseW * pressureWidthMod * speedWidthMod * (0.72 + 0.28 * Math.pow(inkRatio, 0.5));
           const nextW = prevPt ? prevPt.w * 0.55 + targetW * 0.45 : targetW * 0.85;
 
-          // 局所濃淡（遅い・筆圧高いほど濃く、水が多いほど薄く）
           const slowInkBoost = smoothedSpeed < 0.35 ? (0.35 - smoothedSpeed) * 0.22 : 0;
           const targetA = Math.max(
             0.15,
@@ -1194,7 +1144,6 @@
           );
           const nextA = prevPt ? prevPt.a * 0.6 + targetA * 0.4 : targetA;
 
-          // 飛白（かすれ）：墨残量低下・高速移動・弱筆圧で上昇
           const lowInkDry = inkRatio < 0.45 ? Math.pow((0.45 - inkRatio) / 0.45, 1.2) : 0;
           const speedDry = smoothedSpeed > 1.05 ? Math.min(0.65, (smoothedSpeed - 1.05) * 0.42) : 0;
           const lowPressureDry = pressure < 0.28 ? (0.28 - pressure) * 0.9 : 0;
@@ -1372,7 +1321,6 @@
       document.getElementById("modeSelect").value = mode;
     }
 
-    // ズーム・パン
     document.getElementById("btnZoomIn").onclick = () => { scale = Math.min(2.2, Number((scale + 0.15).toFixed(2))); document.getElementById("zoomLabel").textContent = Math.round(scale * 100) + "%"; renderAllPapers(); };
     document.getElementById("btnZoomOut").onclick = () => { scale = Math.max(0.4, Number((scale - 0.15).toFixed(2))); document.getElementById("zoomLabel").textContent = Math.round(scale * 100) + "%"; renderAllPapers(); };
     document.getElementById("btnFocusMine").onclick = () => { scale = 1.3; panX = 0; panY = 0; document.getElementById("zoomLabel").textContent = "130%"; renderAllPapers(); document.getElementById("myPaperCard")?.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" }); };
