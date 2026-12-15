@@ -66,13 +66,20 @@
     .stage-wrap {
       flex: 1;
       position: relative;
-      overflow: auto;
+      overflow: hidden;
       display: flex;
       align-items: center;
       justify-content: center;
       padding: 24px;
+      user-select: none;
     }
-    .stage { transform-origin: 0 0; }
+    .stage-wrap.panning {
+      cursor: grabbing;
+    }
+    .stage {
+      transform-origin: center center;
+      will-change: transform;
+    }
     .grid {
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -359,11 +366,12 @@
       <div id="stage" class="stage"></div>
 
       <div id="bottomBar" class="bottom-bar"></div>
-      <div id="zoomBar" class="zoom-bar" style="display:none;">
+      <div id="zoomBar" class="zoom-bar">
         <button id="btnZoomOut">－</button>
         <span id="zoomLabel" style="font-family:sans-serif;font-size:11px;min-width:42px;text-align:center;">100%</span>
         <button id="btnZoomIn">＋</button>
-        <button id="btnFocusMine">自分の半紙へ</button>
+        <button id="btnResetView">表示リセット</button>
+        <button id="btnFocusMine" style="display:none;">自分の半紙へ</button>
       </div>
     </div>
 
@@ -490,21 +498,25 @@
     let cursors = {};
     let showCursors = true;
 
-    // 簡略化した硯・墨状態（こすると濃度上昇、注水で10%ずつ減少）
-    let inkConcentration = 42; // 10〜100 (%)
-    let inkVolume = 42;        // 10〜100 (%)
+    let inkConcentration = 42;
+    let inkVolume = 42;
     let brushInkRemaining = 85;
     let inkType = "black";
     let currentBrushWidth = DEFAULT_BRUSH_WIDTH;
     let brushSize = "large";
     let currentBrushProfile = "current48";
 
-    // 半紙サイズ倍率（%）
     let paperScalePct = 100;
 
+    // ステージのズーム・右クリックドラッグ移動（パン）
     let scale = 1;
     let panX = 0;
     let panY = 0;
+    let isRightPanning = false;
+    let panStartClientX = 0;
+    let panStartClientY = 0;
+    let panStartX = 0;
+    let panStartY = 0;
 
     const committedCacheMap = new Map();
     const dirtyPapers = new Set();
@@ -515,6 +527,32 @@
 
     function clamp(v, min, max) {
       return Math.max(min, Math.min(max, v));
+    }
+
+    function applyStageTransform() {
+      const stage = document.getElementById("stage");
+      if (stage) {
+        stage.style.transform = `translate3d(${panX}px, ${panY}px, 0) scale(${scale})`;
+      }
+      const zoomLabel = document.getElementById("zoomLabel");
+      if (zoomLabel) {
+        zoomLabel.textContent = Math.round(scale * 100) + "%";
+      }
+    }
+
+    function setZoomLevel(nextScale, anchorClientX, anchorClientY) {
+      const clamped = Number(clamp(nextScale, 0.4, 2.2).toFixed(2));
+      const wrap = document.getElementById("stageWrap");
+      if (wrap && typeof anchorClientX === "number" && typeof anchorClientY === "number") {
+        const rect = wrap.getBoundingClientRect();
+        const centerX = rect.left + rect.width * 0.5 + panX;
+        const centerY = rect.top + rect.height * 0.5 + panY;
+        const factor = clamped / scale;
+        panX = Number((panX + (anchorClientX - centerX) * (1 - factor)).toFixed(1));
+        panY = Number((panY + (anchorClientY - centerY) * (1 - factor)).toFixed(1));
+      }
+      scale = clamped;
+      applyStageTransform();
     }
 
     function normalizeBrushWidth(val, fallbackSize) {
@@ -627,7 +665,7 @@
           : "linear-gradient(160deg, #ca8a04 0%, #854d0e 55%, #422006 100%)";
     }
 
-    // すずりで墨をこすると濃度が上がる（簡略化仕様）
+    // すずりで墨をこすると濃度が上がる
     (() => {
       const suzuri = document.getElementById("suzuri");
       const stick = document.getElementById("inkStick");
@@ -636,7 +674,7 @@
       let stickDeg = -16;
 
       stick.addEventListener("pointerdown", (e) => {
-        if (me?.role !== "writer") return;
+        if (me?.role !== "writer" || e.button !== 0) return;
         e.stopPropagation();
         stick.setPointerCapture(e.pointerId);
         dragging = true;
@@ -691,14 +729,12 @@
       setTimeout(() => ripple.remove(), 800);
     };
 
-    // 筆に墨を浸す機能はそのまま維持
     document.getElementById("btnDip").onclick = () => {
       if (me?.role !== "writer" || inkVolume <= 0) return;
       brushInkRemaining = 100;
       updateInkUI();
     };
 
-    // 管理者：半紙サイズ一括変更UIイベント
     document.getElementById("inputPaperScaleRange").addEventListener("input", (e) => {
       if (!me?.isHost) return;
       applyPaperScaleChange(e.target.value, true);
@@ -714,7 +750,6 @@
       });
     });
 
-    // 任意筆サイズUIイベント
     document.getElementById("inputBrushWidthRange").addEventListener("input", (e) => {
       syncBrushWidthUI(e.target.value);
     });
@@ -1026,7 +1061,7 @@
 
         const lx0 = g0.pt.x + g0.normX * g0.asymLeft;
         const ly0 = g0.pt.y + g0.normY * g0.asymLeft;
-        const lx1 = g1.pt.x + g1.normX * g1.asymLeft;
+        const lx1 = g1.pt.x + g1.normX * g0.asymLeft;
         const ly1 = g1.pt.y + g1.normY * g1.asymLeft;
 
         const rx1 = g1.pt.x - g1.normX * g1.asymRight;
@@ -1213,9 +1248,9 @@
     function renderAllPapers() {
       const stage = document.getElementById("stage");
       stage.innerHTML = "";
-      document.getElementById("zoomBar").style.display = mode === "individual" ? "flex" : "none";
+      document.getElementById("btnFocusMine").style.display = mode === "individual" ? "inline-block" : "none";
       document.getElementById("btnSaveMemorial").style.display = mode === "individual" ? "inline-block" : "none";
-      stage.style.transform = mode === "individual" ? `translate(${panX}px,${panY}px) scale(${scale})` : "none";
+      applyStageTransform();
 
       const pRatio = paperScalePct / 100;
       const groupW = Math.round(BASE_GROUP_W * pRatio);
@@ -1321,8 +1356,10 @@
 
         const toLocal = (clientX, clientY) => {
           const rect = canvas.getBoundingClientRect();
-          const s = mode === "individual" ? scale : 1;
-          return { x: (clientX - rect.left) / s, y: (clientY - rect.top) / s };
+          return {
+            x: (clientX - rect.left) / scale,
+            y: (clientY - rect.top) / scale,
+          };
         };
 
         const computePressure = (rawEvent, instantSpeed, elapsedMs, inkRatio) => {
@@ -1386,6 +1423,7 @@
         };
 
         canvas.addEventListener("pointerdown", (e) => {
+          if (e.button === 2) return;
           if (!t.canDrawHere || e.button !== 0 || brushInkRemaining <= 0) return;
           canvas.setPointerCapture(e.pointerId);
           drawing = true;
@@ -1554,17 +1592,67 @@
       syncPaperScaleUI(paperScalePct);
     }
 
-    document.getElementById("btnZoomIn").onclick = () => { scale = Math.min(2.2, Number((scale + 0.15).toFixed(2))); document.getElementById("zoomLabel").textContent = Math.round(scale * 100) + "%"; renderAllPapers(); };
-    document.getElementById("btnZoomOut").onclick = () => { scale = Math.max(0.4, Number((scale - 0.15).toFixed(2))); document.getElementById("zoomLabel").textContent = Math.round(scale * 100) + "%"; renderAllPapers(); };
-    document.getElementById("btnFocusMine").onclick = () => { scale = 1.3; panX = 0; panY = 0; document.getElementById("zoomLabel").textContent = "130%"; renderAllPapers(); document.getElementById("myPaperCard")?.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" }); };
+    // ズームボタン・ホイール拡大縮小・右クリックドラッグ移動（パン）
+    document.getElementById("btnZoomIn").onclick = () => setZoomLevel(scale + 0.15);
+    document.getElementById("btnZoomOut").onclick = () => setZoomLevel(scale - 0.15);
+    document.getElementById("btnResetView").onclick = () => {
+      scale = 1;
+      panX = 0;
+      panY = 0;
+      applyStageTransform();
+    };
+    document.getElementById("btnFocusMine").onclick = () => {
+      scale = 1.25;
+      panX = 0;
+      panY = 0;
+      applyStageTransform();
+      document.getElementById("myPaperCard")?.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
+    };
 
-    document.getElementById("stageWrap").addEventListener("wheel", (e) => {
-      if (mode !== "individual") return;
+    const stageWrapEl = document.getElementById("stageWrap");
+
+    stageWrapEl.addEventListener("wheel", (e) => {
       e.preventDefault();
-      scale = Math.max(0.4, Math.min(2.2, Number((scale + (e.deltaY < 0 ? 0.1 : -0.1)).toFixed(2))));
-      document.getElementById("zoomLabel").textContent = Math.round(scale * 100) + "%";
-      renderAllPapers();
+      const step = e.deltaY < 0 ? 0.1 : -0.1;
+      setZoomLevel(scale + step, e.clientX, e.clientY);
     }, { passive: false });
+
+    stageWrapEl.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+    });
+
+    stageWrapEl.addEventListener("pointerdown", (e) => {
+      if (e.button !== 2) return;
+      e.preventDefault();
+      isRightPanning = true;
+      panStartClientX = e.clientX;
+      panStartClientY = e.clientY;
+      panStartX = panX;
+      panStartY = panY;
+      stageWrapEl.setPointerCapture(e.pointerId);
+      stageWrapEl.classList.add("panning");
+    });
+
+    stageWrapEl.addEventListener("pointermove", (e) => {
+      if (!isRightPanning) return;
+      const dx = e.clientX - panStartClientX;
+      const dy = e.clientY - panStartClientY;
+      panX = Number((panStartX + dx).toFixed(1));
+      panY = Number((panStartY + dy).toFixed(1));
+      applyStageTransform();
+    });
+
+    const stopRightPan = (e) => {
+      if (!isRightPanning) return;
+      isRightPanning = false;
+      stageWrapEl.classList.remove("panning");
+      if (e && stageWrapEl.hasPointerCapture(e.pointerId)) {
+        stageWrapEl.releasePointerCapture(e.pointerId);
+      }
+    };
+
+    stageWrapEl.addEventListener("pointerup", stopRightPan);
+    stageWrapEl.addEventListener("pointercancel", stopRightPan);
 
     document.getElementById("btnToggleCursor").onclick = () => {
       showCursors = !showCursors;
@@ -1635,6 +1723,7 @@
       syncBrushWidthUI(currentBrushWidth);
       syncPaperScaleUI(paperScalePct);
       updateInkUI();
+      applyStageTransform();
 
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
       ws = new WebSocket(`${proto}//${location.host}/ws?roomId=${encodeURIComponent(roomId)}&userId=${encodeURIComponent(userId)}&nickname=${encodeURIComponent(myNickname)}`);
@@ -1687,6 +1776,7 @@
 
     syncBrushWidthUI(currentBrushWidth);
     syncPaperScaleUI(paperScalePct);
+    applyStageTransform();
     setInterval(renderCursors, 1000);
   </script>
 </body>
