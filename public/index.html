@@ -8,9 +8,11 @@
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      font-family: sans-serif;
-      background-color: #587040;
-      background-image: repeating-linear-gradient(0deg, rgba(255,250,220,0.04) 0px, rgba(255,250,220,0.04) 2px, transparent 2px, transparent 6px);
+      font-family: "Hiragino Mincho ProN", "Yu Mincho", "MS PMincho", serif;
+      background-color: #4f663a;
+      background-image:
+        repeating-linear-gradient(0deg, rgba(255,250,220,0.05) 0px, rgba(255,250,220,0.05) 2px, transparent 2px, transparent 5px),
+        radial-gradient(circle at 50% 40%, rgba(255,255,255,0.08), rgba(0,0,0,0.28));
       color: #f5f5f4;
       height: 100vh;
       overflow: hidden;
@@ -18,29 +20,37 @@
       flex-direction: column;
     }
     header {
-      height: 48px;
-      background: rgba(12, 10, 9, 0.88);
-      border-bottom: 1px solid rgba(253, 230, 138, 0.2);
+      height: 50px;
+      background: linear-gradient(180deg, rgba(24, 20, 18, 0.96), rgba(15, 13, 12, 0.92));
+      border-bottom: 1px solid rgba(253, 230, 138, 0.25);
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 0 14px;
+      padding: 0 16px;
       gap: 8px;
       font-size: 12px;
       flex-shrink: 0;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.4);
     }
     .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     button, select, input {
+      font-family: sans-serif;
       font-size: 12px;
       border-radius: 6px;
       border: 1px solid #57534e;
       background: #292524;
       color: #fafaf9;
-      padding: 5px 10px;
+      padding: 6px 11px;
       cursor: pointer;
+      transition: all 0.15s;
     }
-    button.primary { background: #b45309; border-color: #d97706; font-weight: bold; }
+    button:hover:not(:disabled) { background: #3f3a38; border-color: #a8a29e; }
+    button.primary { background: linear-gradient(180deg, #b45309, #92400e); border-color: #d97706; font-weight: bold; }
+    button.primary:hover:not(:disabled) { background: linear-gradient(180deg, #d97706, #b45309); }
+    button.danger { background: #7f1d1d; border-color: #b91c1c; color: #fee2e2; padding: 3px 7px; font-size: 10px; }
+    button.danger:hover { background: #991b1b; }
     button:disabled { opacity: 0.4; cursor: not-allowed; }
+
     .main { display: flex; flex: 1; min-height: 0; overflow: hidden; }
     .stage-wrap {
       flex: 1;
@@ -55,19 +65,44 @@
     .grid {
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 18px;
+      gap: 22px;
     }
+    /* 黒いフェルト下敷き＋半紙 */
     .paper-card {
-      background: rgba(31, 36, 29, 0.92);
-      padding: 10px;
-      border-radius: 8px;
-      box-shadow: 0 10px 25px rgba(0,0,0,0.35);
-      border: 1px solid rgba(255,255,255,0.15);
+      background: #141513;
+      padding: 12px;
+      border-radius: 4px;
+      box-shadow: 0 14px 30px rgba(0,0,0,0.45), inset 0 0 0 1px rgba(255,255,255,0.08);
+      border: 1px solid #09090b;
     }
-    .paper-card.mine { border: 2px solid #fbbf24; }
-    .paper-title { font-size: 11px; color: #fde68a; margin-bottom: 6px; display: flex; justify-content: space-between; }
+    .paper-card.mine {
+      box-shadow: 0 14px 30px rgba(0,0,0,0.5), 0 0 0 2px #f59e0b;
+    }
+    .paper-title {
+      font-family: sans-serif;
+      font-size: 11px;
+      color: #fde68a;
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+    .status-dot {
+      display: inline-block;
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      margin-right: 4px;
+    }
     .canvas-box { position: relative; display: inline-block; }
-    canvas.paper { display: block; background: #faf7f0; cursor: crosshair; }
+    canvas.paper {
+      display: block;
+      background-color: #fbf8f1;
+      background-image: radial-gradient(rgba(180, 165, 140, 0.08) 1px, transparent 0);
+      background-size: 16px 16px;
+      cursor: crosshair;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+    }
     .cursors-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
     .remote-cursor {
       position: absolute;
@@ -76,6 +111,7 @@
       pointer-events: none;
     }
     .cursor-tag {
+      font-family: sans-serif;
       background: #c2410c;
       color: #fff;
       font-size: 10px;
@@ -84,105 +120,198 @@
       white-space: nowrap;
       transform: translate(-4px, -24px);
       display: inline-block;
-      box-shadow: 0 2px 6px rgba(0,0,0,0.35);
+      box-shadow: 0 2px 6px rgba(0,0,0,0.4);
     }
+
     aside {
-      width: 300px;
-      background: rgba(28, 25, 23, 0.94);
-      border-left: 1px solid rgba(253, 230, 138, 0.2);
+      width: 320px;
+      background: linear-gradient(180deg, rgba(28, 24, 22, 0.96), rgba(20, 17, 16, 0.96));
+      border-left: 1px solid rgba(253, 230, 138, 0.22);
       padding: 14px;
       overflow-y: auto;
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 14px;
       flex-shrink: 0;
     }
-    .panel { background: rgba(41, 37, 36, 0.9); border: 1px solid #44403c; border-radius: 10px; padding: 12px; }
-    .panel h3 { margin: 0 0 8px; font-size: 12px; color: #fde68a; }
+    .panel {
+      background: rgba(38, 33, 31, 0.9);
+      border: 1px solid #44403c;
+      border-radius: 10px;
+      padding: 12px;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.05);
+    }
+    .panel h3 {
+      margin: 0 0 10px;
+      font-size: 13px;
+      color: #fde68a;
+      letter-spacing: 0.08em;
+      border-bottom: 1px solid rgba(253, 230, 138, 0.15);
+      padding-bottom: 5px;
+    }
+
+    /* 木箱入り・高級石硯（すずり）のリアルUI */
+    .suzuri-wood-frame {
+      background: linear-gradient(135deg, #4a2511 0%, #2d1408 50%, #3d1c0b 100%);
+      padding: 10px;
+      border-radius: 14px;
+      border: 1px solid #78350f;
+      box-shadow: 0 8px 18px rgba(0,0,0,0.6), inset 0 1px 2px rgba(255,200,150,0.2);
+    }
     .suzuri {
       position: relative;
-      height: 170px;
-      border-radius: 12px;
-      border: 2px solid #57534e;
+      height: 185px;
+      border-radius: 10px;
+      border: 3px solid #18181b;
       overflow: hidden;
-      background: #27272a;
+      background: radial-gradient(ellipse at 50% 35%, #37373c 0%, #1c1c20 100%);
+      box-shadow: inset 0 6px 14px rgba(0,0,0,0.85), inset 0 -2px 6px rgba(255,255,255,0.08);
       user-select: none;
     }
+    /* 陸（平らな石面） */
     .riku {
-      height: 62%;
-      background: #323236;
-      border-bottom: 1px solid #52525b;
-      padding: 6px;
+      height: 60%;
+      background-image:
+        radial-gradient(rgba(255,255,255,0.04) 1px, transparent 0),
+        radial-gradient(rgba(0,0,0,0.35) 1px, transparent 0);
+      background-size: 8px 8px;
+      background-position: 0 0, 4px 4px;
+      border-bottom: 2px solid #121215;
+      padding: 7px;
       position: relative;
     }
+    .riku-label {
+      font-family: sans-serif;
+      font-size: 10px;
+      color: #a8a29e;
+      background: rgba(0,0,0,0.45);
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+    /* 擦った墨跡（陸に広がる円形の墨痕） */
+    .rub-stain {
+      position: absolute;
+      left: 50%; top: 52%;
+      width: 110px; height: 75px;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      background: radial-gradient(ellipse at center, rgba(10,10,12,0.85) 0%, rgba(10,10,12,0) 72%);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+    }
+    /* 海（深く彫られた墨溜まり） */
     .umi {
-      height: 38%;
-      background: #18181b;
+      height: 40%;
+      background: linear-gradient(180deg, #0c0c0e 0%, #16161a 100%);
       padding: 6px;
       position: relative;
       overflow: hidden;
+      box-shadow: inset 0 8px 14px rgba(0,0,0,0.95);
     }
     .umi-liquid {
       position: absolute;
       left: 0; right: 0; bottom: 0;
-      background: rgba(22, 22, 26, 0.6);
-      transition: height 0.15s, background-color 0.15s;
+      background: rgba(20, 20, 24, 0.7);
+      box-shadow: inset 0 2px 5px rgba(255,255,255,0.18);
+      transition: height 0.2s ease-out, background-color 0.2s;
     }
+    /* 水滴波紋エフェクト */
+    .water-ripple {
+      position: absolute;
+      left: 50%; top: 50%;
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(186, 230, 253, 0.75);
+      transform: translate(-50%, -50%) scale(0);
+      pointer-events: none;
+      animation: rippleAnim 0.7s ease-out forwards;
+    }
+    @keyframes rippleAnim {
+      to { transform: translate(-50%, -50%) scale(9); opacity: 0; }
+    }
+    /* 固形墨（金文字入り立体スティック） */
     .ink-stick {
       position: absolute;
-      width: 68px; height: 24px;
-      background: #27272a;
-      border-bottom: 3px solid #111;
-      border-radius: 5px;
+      width: 76px; height: 28px;
+      background: linear-gradient(180deg, #2e2e33 0%, #161618 100%);
+      border-top: 1px solid #52525b;
+      border-bottom: 4px solid #09090b;
+      border-radius: 4px;
       display: flex; align-items: center; justify-content: center;
-      font-size: 10px; font-weight: bold; color: #fef3c7;
+      font-family: "Hiragino Mincho ProN", serif;
+      font-size: 11px; font-weight: bold; letter-spacing: 0.15em;
+      color: #fbbf24;
+      text-shadow: 0 1px 1px rgba(0,0,0,0.9);
+      box-shadow: 0 6px 12px rgba(0,0,0,0.75);
       cursor: grab;
       z-index: 10;
       touch-action: none;
     }
-    .ink-stick:active { cursor: grabbing; }
+    .ink-stick:active { cursor: grabbing; box-shadow: 0 2px 5px rgba(0,0,0,0.9); }
+
+    .gauge-bg {
+      height: 6px;
+      background: #1c1917;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 4px;
+      border: 1px solid #292524;
+    }
+    .gauge-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #d97706, #fbbf24);
+      transition: width 0.15s;
+    }
+
     .bottom-bar {
       position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
-      background: rgba(24, 24, 27, 0.92); padding: 8px 14px; border-radius: 999px;
-      display: flex; gap: 8px; z-index: 20;
+      background: rgba(20, 18, 17, 0.94);
+      border: 1px solid rgba(253, 230, 138, 0.25);
+      padding: 8px 16px; border-radius: 999px;
+      display: flex; gap: 10px; z-index: 20;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.5);
     }
     .zoom-bar {
       position: absolute; right: 14px; bottom: 14px;
-      background: rgba(24, 24, 27, 0.92); padding: 8px; border-radius: 10px;
+      background: rgba(20, 18, 17, 0.94);
+      border: 1px solid rgba(253, 230, 138, 0.25);
+      padding: 8px 10px; border-radius: 10px;
       display: flex; gap: 6px; align-items: center; z-index: 20;
     }
     .lobby {
-      position: fixed; inset: 0; background: rgba(40, 52, 28, 0.95);
+      position: fixed; inset: 0; background: rgba(32, 42, 22, 0.96);
       display: flex; align-items: center; justify-content: center; z-index: 50;
     }
     .lobby-card {
-      width: 360px; background: #1c1917; border: 1px solid rgba(253,230,138,0.25);
-      border-radius: 14px; padding: 22px; display: flex; flex-direction: column; gap: 12px;
+      width: 380px; background: #1c1917; border: 1px solid rgba(253,230,138,0.3);
+      border-radius: 14px; padding: 24px; display: flex; flex-direction: column; gap: 12px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.6);
     }
   </style>
 </head>
 <body>
   <div id="lobby" class="lobby">
     <div class="lobby-card">
-      <h2 style="margin:0;color:#fde68a;">書初めルーム作成・入室</h2>
-      <label style="font-size:12px;">ニックネーム</label>
+      <h2 style="margin:0;color:#fde68a;letter-spacing:0.08em;">書初めルーム作成・入室</h2>
+      <label style="font-family:sans-serif;font-size:12px;">ニックネーム</label>
       <input id="inputName" type="text" maxlength="16" value="書初め太郎" />
-      <label style="font-size:12px;">部屋ID（空欄で自動生成）</label>
+      <label style="font-family:sans-serif;font-size:12px;">部屋ID（空欄で自動生成）</label>
       <input id="inputRoom" type="text" placeholder="例: newyear2027" />
-      <label style="font-size:12px;">初期モード</label>
+      <label style="font-family:sans-serif;font-size:12px;">初期モード</label>
       <select id="inputMode">
         <option value="group">寄せ書きモード（大判半紙）</option>
         <option value="individual">個人半紙モード（グリッド）</option>
       </select>
-      <button id="btnJoin" class="primary" style="padding:10px;">入室する</button>
+      <button id="btnJoin" class="primary" style="padding:10px;margin-top:4px;">入室する</button>
     </div>
   </div>
 
   <header>
     <div class="row">
-      <strong style="color:#fde68a;">書初め</strong>
-      <span id="statusBadge">未接続</span>
-      <span id="roleBadge" style="color:#fbbf24;"></span>
+      <strong style="color:#fde68a;font-size:15px;letter-spacing:0.1em;">書初め</strong>
+      <span id="statusBadge" style="font-family:sans-serif;background:#292524;padding:3px 8px;border-radius:4px;">未接続</span>
+      <span id="roleBadge" style="font-family:sans-serif;color:#fbbf24;font-weight:bold;"></span>
     </div>
     <div class="row">
       <select id="modeSelect" style="display:none;">
@@ -203,7 +332,7 @@
       <div id="bottomBar" class="bottom-bar"></div>
       <div id="zoomBar" class="zoom-bar" style="display:none;">
         <button id="btnZoomOut">－</button>
-        <span id="zoomLabel" style="font-size:11px;min-width:42px;text-align:center;">100%</span>
+        <span id="zoomLabel" style="font-family:sans-serif;font-size:11px;min-width:42px;text-align:center;">100%</span>
         <button id="btnZoomIn">＋</button>
         <button id="btnFocusMine">自分の半紙へ</button>
       </div>
@@ -212,40 +341,57 @@
     <aside>
       <div class="panel">
         <h3>すずり（海・陸・墨すり）</h3>
-        <div id="suzuri" class="suzuri">
-          <div id="riku" class="riku"><span style="font-size:10px;color:#d6d3d1;">陸（円を描いて擦る）</span></div>
-          <div class="umi">
-            <span style="position:relative;z-index:2;font-size:10px;color:#fef3c7;">海（墨汁）</span>
-            <div id="umiLiquid" class="umi-liquid" style="height:35%;"></div>
+        <div class="suzuri-wood-frame">
+          <div id="suzuri" class="suzuri">
+            <div id="riku" class="riku">
+              <span class="riku-label">陸（円を描いて擦る）</span>
+              <div id="rubStain" class="rub-stain"></div>
+            </div>
+            <div id="umi" class="umi">
+              <span style="position:relative;z-index:2;font-family:sans-serif;font-size:10px;color:#fef3c7;">海（墨溜まり）</span>
+              <div id="umiLiquid" class="umi-liquid" style="height:35%;"></div>
+            </div>
+            <div id="inkStick" class="ink-stick" style="left:125px;top:60px;">玄龍墨</div>
           </div>
-          <div id="inkStick" class="ink-stick" style="left:110px;top:62px;">黒墨</div>
         </div>
-        <div style="margin-top:8px;font-size:11px;line-height:1.6;">
-          水量: <span id="valWater">50</span>% ／ 擦り: <span id="valRub">35</span>% ／ 濃さ: <span id="valDensity">55</span>%<br/>
-          筆の墨残量: <span id="valBrush">85</span>%
+
+        <div style="margin-top:10px;font-family:sans-serif;font-size:11px;line-height:1.7;color:#d6d3d1;">
+          <div style="display:flex;justify-content:space-between;">
+            <span>水量: <strong id="valWater">50</strong>%</span>
+            <span>擦り: <strong id="valRub">35</strong>%</span>
+            <span>濃さ: <strong id="valDensity" style="color:#fbbf24;">55</strong>%</span>
+          </div>
+          <div style="margin-top:4px;display:flex;justify-content:space-between;">
+            <span>筆の墨残量</span>
+            <strong id="valBrush" style="color:#fbbf24;">85%</strong>
+          </div>
+          <div class="gauge-bg">
+            <div id="brushGaugeFill" class="gauge-fill" style="width:85%;"></div>
+          </div>
         </div>
-        <div class="row" style="margin-top:8px;">
-          <button id="btnWater">水差しで注水</button>
-          <button id="btnDip" class="primary">筆に浸す</button>
+
+        <div class="row" style="margin-top:10px;">
+          <button id="btnWater" style="flex:1;">水差しで注水</button>
+          <button id="btnDip" class="primary" style="flex:1;">筆に墨を浸す</button>
         </div>
       </div>
 
       <div class="panel">
-        <h3>筆・墨の種類</h3>
+        <h3>筆・墨の選択</h3>
         <div class="row">
-          <button id="btnSizeLarge" class="primary">大筆</button>
-          <button id="btnSizeSmall">小筆</button>
+          <button id="btnSizeLarge" class="primary" style="flex:1;">大筆（太字）</button>
+          <button id="btnSizeSmall" style="flex:1;">小筆（細字）</button>
         </div>
         <div class="row" style="margin-top:8px;">
-          <button data-ink="black" class="ink-btn primary">黒墨</button>
-          <button data-ink="red" class="ink-btn">朱墨</button>
-          <button data-ink="gold" class="ink-btn">金墨</button>
+          <button data-ink="black" class="ink-btn primary" style="flex:1;">黒墨</button>
+          <button data-ink="red" class="ink-btn" style="flex:1;">朱墨</button>
+          <button data-ink="gold" class="ink-btn" style="flex:1;">金墨</button>
         </div>
       </div>
 
       <div class="panel">
-        <h3>参加者（最大20人）</h3>
-        <ul id="memberList" style="margin:0;padding-left:18px;font-size:12px;"></ul>
+        <h3>参加者・半紙枠（最大20枠）</h3>
+        <ul id="memberList" style="font-family:sans-serif;margin:0;padding-left:16px;font-size:11px;line-height:1.8;"></ul>
       </div>
     </aside>
   </div>
@@ -256,6 +402,7 @@
     let roomId = "";
     let ws = null;
     let participants = [];
+    let paperOwners = [];
     let me = null;
     let mode = "group";
     let strokesByPaper = {};
@@ -275,7 +422,7 @@
     let panX = 0;
     let panY = 0;
 
-    const INK_RGB = { black: "22,22,26", red: "196,42,34", gold: "182,138,34" };
+    const INK_RGB = { black: "18,18,22", red: "194,38,30", gold: "180,136,30" };
 
     function getInkDensity() {
       const d = (rubProgress / 100) * 1.15 * (1 - (waterLevel / 100) * 0.35);
@@ -287,13 +434,24 @@
       document.getElementById("valWater").textContent = waterLevel;
       document.getElementById("valRub").textContent = Math.round(rubProgress);
       document.getElementById("valDensity").textContent = Math.round(density * 100);
-      document.getElementById("valBrush").textContent = Math.round(brushInkRemaining);
+      document.getElementById("valBrush").textContent = Math.round(brushInkRemaining) + "%";
+      document.getElementById("brushGaugeFill").style.width = Math.round(brushInkRemaining) + "%";
+
       const liquid = document.getElementById("umiLiquid");
       liquid.style.height = Math.max(12, Math.min(100, Math.round(inkVolume))) + "%";
-      liquid.style.backgroundColor = `rgba(${INK_RGB[inkType]}, ${Math.max(0.2, density)})`;
+      liquid.style.backgroundColor = `rgba(${INK_RGB[inkType]}, ${Math.max(0.22, density)})`;
+
+      const stain = document.getElementById("rubStain");
+      stain.style.opacity = Math.min(0.85, (rubProgress / 100) * 0.9);
+      stain.style.background = `radial-gradient(ellipse at center, rgba(${INK_RGB[inkType]}, 0.9) 0%, rgba(${INK_RGB[inkType]}, 0) 72%)`;
+
       const stick = document.getElementById("inkStick");
-      stick.textContent = inkType === "black" ? "黒墨" : inkType === "red" ? "朱墨" : "金墨";
-      stick.style.backgroundColor = inkType === "black" ? "#27272a" : inkType === "red" ? "#b91c1c" : "#ca8a04";
+      stick.textContent = inkType === "black" ? "玄龍墨" : inkType === "red" ? "朱雀墨" : "金箔墨";
+      stick.style.background = inkType === "black"
+        ? "linear-gradient(180deg, #2e2e33 0%, #161618 100%)"
+        : inkType === "red"
+          ? "linear-gradient(180deg, #991b1b 0%, #450a0a 100%)"
+          : "linear-gradient(180deg, #b45309 0%, #713f12 100%)";
     }
 
     // すずりで円を描いて擦る処理
@@ -302,6 +460,7 @@
       const stick = document.getElementById("inkStick");
       let dragging = false;
       let prevAngle = null;
+      let stickDeg = -18;
 
       stick.addEventListener("pointerdown", (e) => {
         if (me?.role !== "writer") return;
@@ -309,19 +468,19 @@
         stick.setPointerCapture(e.pointerId);
         dragging = true;
         const r = suzuri.getBoundingClientRect();
-        const cx = r.width * 0.52, cy = r.height * 0.36;
+        const cx = r.width * 0.5, cy = r.height * 0.34;
         prevAngle = Math.atan2(e.clientY - r.top - cy, e.clientX - r.left - cx);
       });
 
       stick.addEventListener("pointermove", (e) => {
         if (!dragging || me?.role !== "writer") return;
         const r = suzuri.getBoundingClientRect();
-        const lx = Math.max(28, Math.min(r.width - 28, e.clientX - r.left));
-        const ly = Math.max(20, Math.min(r.height - 20, e.clientY - r.top));
+        const lx = Math.max(36, Math.min(r.width - 36, e.clientX - r.left));
+        const ly = Math.max(22, Math.min(r.height - 24, e.clientY - r.top));
         stick.style.left = lx + "px";
         stick.style.top = ly + "px";
 
-        const cx = r.width * 0.52, cy = r.height * 0.36;
+        const cx = r.width * 0.5, cy = r.height * 0.34;
         const angle = Math.atan2(ly - cy, lx - cx);
         if (prevAngle !== null) {
           let diff = angle - prevAngle;
@@ -329,6 +488,8 @@
           while (diff < -Math.PI) diff += Math.PI * 2;
           const absDiff = Math.abs(diff);
           if (absDiff > 0.01) {
+            stickDeg = (stickDeg + (diff * 180) / Math.PI * 0.4) % 360;
+            stick.style.transform = `translate(-50%, -50%) rotate(${stickDeg}deg)`;
             rubProgress = Math.min(100, rubProgress + (absDiff / (Math.PI * 2)) * 18);
             inkVolume = Math.min(100, inkVolume + (absDiff / (Math.PI * 2)) * 14 * (0.4 + waterLevel / 100));
             updateInkUI();
@@ -345,8 +506,15 @@
     document.getElementById("btnWater").onclick = () => {
       if (me?.role !== "writer") return;
       waterLevel = Math.min(100, waterLevel + 20);
-      inkVolume = Math.max(inkVolume, Math.min(100, waterLevel * 0.6));
+      inkVolume = Math.max(inkVolume, Math.min(100, waterLevel * 0.65));
       updateInkUI();
+
+      // 海に水滴波紋エフェクトを出す
+      const umi = document.getElementById("umi");
+      const ripple = document.createElement("div");
+      ripple.className = "water-ripple";
+      umi.appendChild(ripple);
+      setTimeout(() => ripple.remove(), 750);
     };
 
     document.getElementById("btnDip").onclick = () => {
@@ -374,24 +542,108 @@
       });
     });
 
-    function drawStrokeOnCtx(ctx, stroke) {
-      const pts = stroke.points || [];
-      if (pts.length < 2) return;
-      const rgb = INK_RGB[stroke.inkType] || INK_RGB.black;
+    // =========================================================
+    // リアル書道レンダリングエンジン（入り・抜き・かすれ・にじみ）
+    // =========================================================
+    function createSeededRandom(seedStr) {
+      let h = 2166136261 >>> 0;
+      for (let i = 0; i < seedStr.length; i++) {
+        h ^= seedStr.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      let a = h >>> 0;
+      return function () {
+        a |= 0;
+        a = (a + 0x6d2b79f5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function drawCalligraphySegment(ctx, p0, p1, ink, rand) {
+      const rgb = INK_RGB[ink] || INK_RGB.black;
+      const midX = (p0.x + p1.x) / 2;
+      const midY = (p0.y + p1.y) / 2;
+
       ctx.save();
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
-      for (let i = 1; i < pts.length; i++) {
-        const p0 = pts[i - 1], p1 = pts[i];
-        const alpha = Math.max(0.08, Math.min(1, p1.a * (1 - p1.dry * 0.6)));
+
+      // 1. 薄墨・水分多め時の外縁「にじみ」層
+      const bleed = Math.max(0, (0.68 - p1.a) * 0.5 * (1 - p1.dry * 0.75));
+      if (bleed > 0.02) {
         ctx.beginPath();
         ctx.moveTo(p0.x, p0.y);
-        ctx.lineTo(p1.x, p1.y);
-        ctx.strokeStyle = `rgba(${rgb}, ${alpha})`;
-        ctx.lineWidth = Math.max(1.5, p1.w);
+        ctx.quadraticCurveTo(midX, midY, p1.x, p1.y);
+        ctx.strokeStyle = `rgba(${rgb}, ${(bleed * 0.32).toFixed(3)})`;
+        ctx.lineWidth = p1.w * 1.48;
         ctx.stroke();
       }
+
+      // 2. かすれが少ない時は滑らかな筆致
+      if (p1.dry < 0.22) {
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        ctx.quadraticCurveTo(midX, midY, p1.x, p1.y);
+        ctx.strokeStyle = `rgba(${rgb}, ${p1.a.toFixed(3)})`;
+        ctx.lineWidth = Math.max(1.2, p1.w);
+        ctx.stroke();
+        ctx.restore();
+        return;
+      }
+
+      // 3. かすれ（飛白）：穂先の剛毛束ごとに分割して白抜けを作る
+      const dx = p1.x - p0.x;
+      const dy = p1.y - p0.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len;
+      const ny = dx / len;
+
+      const strands = Math.max(4, Math.min(11, Math.round(p1.w / 2.6)));
+      const halfSpan = p1.w * 0.46;
+
+      for (let i = 0; i < strands; i++) {
+        if (rand() < p1.dry * 0.65) continue;
+
+        const normPos = strands === 1 ? 0 : (i / (strands - 1)) * 2 - 1;
+        const edgeFade = 1 - Math.abs(normPos) * p1.dry * 0.45;
+        if (edgeFade <= 0.15) continue;
+
+        const offset = normPos * halfSpan + (rand() - 0.5) * 1.4;
+        const sAlpha = Math.max(0.08, Math.min(1, p1.a * edgeFade * (1 - p1.dry * 0.3)));
+        const sWidth = Math.max(0.9, (p1.w / strands) * (0.8 + rand() * 0.6));
+
+        ctx.beginPath();
+        ctx.moveTo(p0.x + nx * offset, p0.y + ny * offset);
+        ctx.quadraticCurveTo(midX + nx * offset, midY + ny * offset, p1.x + nx * offset, p1.y + ny * offset);
+        ctx.strokeStyle = `rgba(${rgb}, ${sAlpha.toFixed(3)})`;
+        ctx.lineWidth = sWidth;
+        ctx.stroke();
+      }
+
       ctx.restore();
+    }
+
+    function drawStrokeOnCtx(ctx, stroke) {
+      const pts = stroke.points || [];
+      if (pts.length === 0) return;
+      const rand = createSeededRandom(stroke.strokeId || "default_seed");
+
+      if (pts.length === 1) {
+        const pt = pts[0];
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, Math.max(1.5, pt.w / 2), 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(${INK_RGB[stroke.inkType] || INK_RGB.black}, ${pt.a})`;
+        ctx.fill();
+        ctx.restore();
+        return;
+      }
+
+      for (let i = 1; i < pts.length; i++) {
+        drawCalligraphySegment(ctx, pts[i - 1], pts[i], stroke.inkType, rand);
+      }
     }
 
     function renderAllPapers() {
@@ -401,17 +653,20 @@
       document.getElementById("btnSaveMemorial").style.display = mode === "individual" ? "inline-block" : "none";
       stage.style.transform = mode === "individual" ? `translate(${panX}px,${panY}px) scale(${scale})` : "none";
 
-      const writers = participants.filter((p) => p.role === "writer");
       const targets = mode === "group"
-        ? [{ id: "group_canvas", title: "寄せ書き大判半紙", w: 900, h: 620, canDrawHere: me?.role === "writer", isMine: false }]
-        : writers.map((w) => ({
-            id: w.userId,
-            title: `${w.nickname} の半紙`,
-            w: 280,
-            h: 390,
-            canDrawHere: me?.role === "writer" && w.userId === userId,
-            isMine: w.userId === userId,
-          }));
+        ? [{ id: "group_canvas", title: "寄せ書き大判半紙", w: 920, h: 640, canDrawHere: me?.role === "writer", isMine: false, isOnline: true }]
+        : paperOwners.map((owner) => {
+            const online = participants.some((p) => p.userId === owner.userId);
+            return {
+              id: owner.userId,
+              title: `${owner.nickname} の半紙`,
+              w: 280,
+              h: 390,
+              canDrawHere: me?.role === "writer" && owner.userId === userId,
+              isMine: owner.userId === userId,
+              isOnline: online,
+            };
+          });
 
       const container = document.createElement("div");
       if (mode === "individual") container.className = "grid";
@@ -423,7 +678,52 @@
 
         const titleEl = document.createElement("div");
         titleEl.className = "paper-title";
-        titleEl.innerHTML = `<span>${t.title}</span><span>${t.canDrawHere ? "執筆可" : "閲覧"}</span>`;
+
+        const leftSpan = document.createElement("span");
+        if (mode === "individual") {
+          leftSpan.innerHTML = `<span class="status-dot" style="background:${t.isOnline ? "#22c55e" : "#78716c"};"></span>${t.title}`;
+        } else {
+          leftSpan.textContent = t.title;
+        }
+
+        const rightBox = document.createElement("div");
+        rightBox.style.display = "flex";
+        rightBox.style.alignItems = "center";
+        rightBox.style.gap = "5px";
+
+        const badge = document.createElement("span");
+        badge.style.color = "#a8a29e";
+        badge.textContent = t.canDrawHere ? "執筆" : t.isOnline ? "閲覧" : "離席中";
+        rightBox.appendChild(badge);
+
+        // 管理者（ホスト）専用：他人の半紙を白紙リセット・または枠ごと削除できるボタン
+        if (mode === "individual" && me?.isHost && !t.isMine) {
+          const btnClearOther = document.createElement("button");
+          btnClearOther.className = "danger";
+          btnClearOther.textContent = "消去";
+          btnClearOther.title = "この半紙の墨を消す（管理者）";
+          btnClearOther.onclick = () => {
+            if (confirm(`${t.title} を白紙に戻しますか？`)) {
+              ws?.send(JSON.stringify({ type: "canvas_action", action: "CLEAR_PAPER", targetPaperId: t.id }));
+            }
+          };
+
+          const btnRemoveOther = document.createElement("button");
+          btnRemoveOther.className = "danger";
+          btnRemoveOther.textContent = "枠削除";
+          btnRemoveOther.title = "この半紙を一覧から片付ける（管理者）";
+          btnRemoveOther.onclick = () => {
+            if (confirm(`${t.title} を一覧から削除しますか？`)) {
+              ws?.send(JSON.stringify({ type: "canvas_action", action: "REMOVE_PAPER", targetPaperId: t.id }));
+            }
+          };
+
+          rightBox.appendChild(btnClearOther);
+          rightBox.appendChild(btnRemoveOther);
+        }
+
+        titleEl.appendChild(leftSpan);
+        titleEl.appendChild(rightBox);
 
         const box = document.createElement("div");
         box.className = "canvas-box";
@@ -435,7 +735,7 @@
         canvas.dataset.paperId = t.id;
 
         const ctx = canvas.getContext("2d");
-        ctx.fillStyle = "#faf7f0";
+        ctx.fillStyle = "#fbf8f1";
         ctx.fillRect(0, 0, t.w, t.h);
         for (const s of strokesByPaper[t.id] || []) drawStrokeOnCtx(ctx, s);
 
@@ -447,6 +747,7 @@
         let draft = [];
         let lastRaw = null;
         let lastCursorSent = 0;
+        const liveRand = createSeededRandom("live_draft_" + t.id);
 
         const toLocal = (clientX, clientY) => {
           const rect = canvas.getBoundingClientRect();
@@ -459,8 +760,15 @@
           canvas.setPointerCapture(e.pointerId);
           drawing = true;
           const pt = toLocal(e.clientX, e.clientY);
-          const baseW = brushSize === "large" ? 18 : 6;
-          draft = [{ x: pt.x, y: pt.y, w: baseW, a: getInkDensity(), dry: 0 }];
+          // 打ち込み（筆の入り）はやや太めに開始
+          const baseW = (brushSize === "large" ? 24 : 8) * 1.15;
+          draft = [{
+            x: Number(pt.x.toFixed(1)),
+            y: Number(pt.y.toFixed(1)),
+            w: Number(baseW.toFixed(1)),
+            a: getInkDensity(),
+            dry: 0,
+          }];
           lastRaw = { x: pt.x, y: pt.y, time: performance.now() };
         });
 
@@ -473,30 +781,66 @@
           }
           if (!drawing || !lastRaw) return;
           const dist = Math.hypot(pt.x - lastRaw.x, pt.y - lastRaw.y);
-          if (dist < 3) return;
+          if (dist < 2.5) return;
+
           const dt = Math.max(1, performance.now() - lastRaw.time);
-          const speed = dist / dt;
-          const baseW = brushSize === "large" ? 18 : 6;
-          const inkRatio = brushInkRemaining / 100;
+          const speed = dist / dt; // px / ms
+          const baseW = brushSize === "large" ? 24 : 8;
+          const inkRatio = Math.max(0, brushInkRemaining / 100);
+
+          // 速度が速いほど鋭く細くなり、遅いほど太く溜まる
+          const speedScale = Math.max(0.32, Math.min(1.35, 1.35 - speed * 0.55));
+          const targetW = baseW * speedScale * (0.65 + 0.35 * Math.pow(inkRatio, 0.5));
+          const prevPt = draft[draft.length - 1];
+          const smoothW = prevPt.w * 0.5 + targetW * 0.5;
+
+          const targetA = Math.max(0.2, getInkDensity() * (0.55 + 0.45 * inkRatio));
+          const smoothA = prevPt.a * 0.6 + targetA * 0.4;
+
+          // 墨残量40%以下、または高速払い時にかすれ（dry）が発生
+          const lowInkDry = inkRatio < 0.4 ? Math.pow((0.4 - inkRatio) / 0.4, 1.2) : 0;
+          const speedDry = speed > 1.0 ? Math.min(0.7, (speed - 1.0) * 0.45) : 0;
+          const targetDry = Math.max(0, Math.min(1, lowInkDry * 0.85 + speedDry * 0.65));
+          const smoothDry = prevPt.dry * 0.45 + targetDry * 0.55;
+
           const nextPt = {
             x: Number(pt.x.toFixed(1)),
             y: Number(pt.y.toFixed(1)),
-            w: Number((baseW * Math.max(0.45, Math.min(1.3, 1.25 - speed * 0.4))).toFixed(1)),
-            a: Number(Math.max(0.2, getInkDensity() * (0.5 + inkRatio * 0.5)).toFixed(2)),
-            dry: Number(Math.max(0, Math.min(1, 1 - inkRatio + Math.max(0, (speed - 1.2) * 0.4))).toFixed(2)),
+            w: Number(Math.max(1.2, smoothW).toFixed(1)),
+            a: Number(smoothA.toFixed(2)),
+            dry: Number(smoothDry.toFixed(2)),
           };
-          const prevPt = draft[draft.length - 1];
-          drawStrokeOnCtx(ctx, { inkType, points: [prevPt, nextPt] });
+
+          drawCalligraphySegment(ctx, prevPt, nextPt, inkType, liveRand);
           draft.push(nextPt);
           lastRaw = { x: pt.x, y: pt.y, time: performance.now() };
-          brushInkRemaining = Math.max(0, brushInkRemaining - Math.min(1.5, dist * 0.025));
+          brushInkRemaining = Math.max(0, brushInkRemaining - Math.min(1.5, dist * 0.022));
           updateInkUI();
         });
 
         const finishStroke = () => {
           if (!drawing) return;
           drawing = false;
-          if (draft.length >= 2) {
+
+          // 払い（最後の速度が速かった場合）の先端を細く抜く補正
+          if (draft.length >= 3) {
+            const tail = draft[draft.length - 1];
+            const prevTail = draft[draft.length - 2];
+            const tailDist = Math.hypot(tail.x - prevTail.x, tail.y - prevTail.y);
+            if (tailDist > 6) {
+              const tipPt = {
+                x: Number((tail.x + (tail.x - prevTail.x) * 0.35).toFixed(1)),
+                y: Number((tail.y + (tail.y - prevTail.y) * 0.35).toFixed(1)),
+                w: Number(Math.max(1.0, tail.w * 0.35).toFixed(1)),
+                a: Number((tail.a * 0.75).toFixed(2)),
+                dry: Math.min(1, Number((tail.dry + 0.25).toFixed(2))),
+              };
+              drawCalligraphySegment(ctx, tail, tipPt, inkType, liveRand);
+              draft.push(tipPt);
+            }
+          }
+
+          if (draft.length >= 1) {
             const stroke = {
               strokeId: "str_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
               userId,
@@ -558,7 +902,7 @@
 
         if (me?.isHost) {
           const bClear = document.createElement("button");
-          bClear.textContent = "全消去（ホスト）";
+          bClear.textContent = "全消去（管理者）";
           bClear.onclick = () => ws?.send(JSON.stringify({ type: "canvas_action", action: "CLEAR_PAPER", targetPaperId: "group_canvas" }));
           bar.appendChild(bClear);
         }
@@ -573,14 +917,15 @@
     function renderMembers() {
       const ul = document.getElementById("memberList");
       ul.innerHTML = "";
-      participants.forEach((p) => {
+      paperOwners.forEach((owner) => {
+        const active = participants.find((p) => p.userId === owner.userId);
         const li = document.createElement("li");
-        li.textContent = `${p.nickname}${p.userId === userId ? " (自分)" : ""} - ${p.isHost ? "ホスト" : p.role === "spectator" ? "観戦" : "執筆"}`;
+        const statusStr = active ? (active.isHost ? "管理者・在室" : "在室") : "離席（半紙保持）";
+        li.textContent = `${owner.nickname}${owner.userId === userId ? " (自分)" : ""} [${statusStr}]`;
         ul.appendChild(li);
       });
-      const writerCount = participants.filter((p) => p.role === "writer").length;
-      document.getElementById("statusBadge").textContent = `参加 ${writerCount}/20名`;
-      document.getElementById("roleBadge").textContent = me?.role === "spectator" ? "【観戦モード】" : "";
+      document.getElementById("statusBadge").textContent = `半紙枠 ${paperOwners.length}/20（接続 ${participants.length}人）`;
+      document.getElementById("roleBadge").textContent = me?.role === "spectator" ? "【観戦モード】" : me?.isHost ? "【管理者】" : "";
       document.getElementById("modeSelect").style.display = me?.isHost ? "inline-block" : "none";
       document.getElementById("modeSelect").value = mode;
     }
@@ -606,7 +951,7 @@
 
     document.getElementById("btnCopyUrl").onclick = async () => {
       await navigator.clipboard.writeText(location.href);
-      alert("URLをコピーしました");
+      alert("招待URLをコピーしました");
     };
 
     document.getElementById("modeSelect").onchange = (e) => {
@@ -627,26 +972,27 @@
     };
 
     document.getElementById("btnSaveMemorial").onclick = () => {
-      const writers = participants.filter((p) => p.role === "writer");
-      const canvases = writers.map((w) => ({ w, cvs: document.querySelector(`canvas[data-paper-id="${w.userId}"]`) })).filter((x) => x.cvs);
+      const canvases = paperOwners
+        .map((w) => ({ w, cvs: document.querySelector(`canvas[data-paper-id="${w.userId}"]`) }))
+        .filter((x) => x.cvs);
       if (canvases.length === 0) return;
       const cols = Math.min(5, Math.ceil(Math.sqrt(canvases.length)));
       const rows = Math.ceil(canvases.length / cols);
       const pw = canvases[0].cvs.width, ph = canvases[0].cvs.height;
-      const pad = 20, labelH = 26, gap = 16;
+      const pad = 24, labelH = 26, gap = 18;
       const out = document.createElement("canvas");
       out.width = pad * 2 + cols * pw + (cols - 1) * gap;
-      out.height = pad * 2 + 40 + rows * (ph + labelH) + (rows - 1) * gap;
+      out.height = pad * 2 + 44 + rows * (ph + labelH) + (rows - 1) * gap;
       const ctx = out.getContext("2d");
-      ctx.fillStyle = "#587040";
+      ctx.fillStyle = "#4f663a";
       ctx.fillRect(0, 0, out.width, out.height);
-      ctx.fillStyle = "#fff";
-      ctx.font = "bold 20px sans-serif";
-      ctx.fillText("書初め 記念半紙", pad, pad + 18);
+      ctx.fillStyle = "#fef3c7";
+      ctx.font = "bold 20px serif";
+      ctx.fillText("書初め 記念集合半紙", pad, pad + 20);
       canvases.forEach((item, i) => {
         const c = i % cols, r = Math.floor(i / cols);
-        const x = pad + c * (pw + gap), y = pad + 40 + r * (ph + labelH + gap);
-        ctx.fillStyle = "#fef3c7";
+        const x = pad + c * (pw + gap), y = pad + 44 + r * (ph + labelH + gap);
+        ctx.fillStyle = "#fde68a";
         ctx.font = "bold 13px sans-serif";
         ctx.fillText(item.w.nickname, x, y + 14);
         ctx.drawImage(item.cvs, x, y + labelH, pw, ph);
@@ -673,9 +1019,11 @@
         if (msg.type === "sync_state") {
           mode = msg.mode || mode;
           strokesByPaper = msg.strokesByPaper || {};
+          paperOwners = msg.paperOwners || [];
           renderAllPapers();
         } else if (msg.type === "participants") {
           participants = msg.participants || [];
+          if (Array.isArray(msg.paperOwners)) paperOwners = msg.paperOwners;
           me = participants.find((p) => p.userId === userId) || null;
           renderMembers();
           renderAllPapers();
