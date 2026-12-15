@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>リアルタイム書初め（PC専用）</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: sans-serif;
+      background-color: #587040;
+      background-image: repeating-linear-gradient(0deg, rgba(255,250,220,0.04) 0px, rgba(255,250,220,0.04) 2px, transparent 2px, transparent 6px);
+      color: #f5f5f4;
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      height: 48px;
+      background: rgba(12, 10, 9, 0.88);
+      border-bottom: 1px solid rgba(253, 230, 138, 0.2);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+      gap: 8px;
+      font-size: 12px;
+      flex-shrink: 0;
+    }
+    .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    button, select, input {
+      font-size: 12px;
+      border-radius: 6px;
+      border: 1px solid #57534e;
+      background: #292524;
+      color: #fafaf9;
+      padding: 5px 10px;
+      cursor: pointer;
+    }
+    button.primary { background: #b45309; border-color: #d97706; font-weight: bold; }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+    .main { display: flex; flex: 1; min-height: 0; overflow: hidden; }
+    .stage-wrap {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .stage { transform-origin: 0 0; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 18px;
+    }
+    .paper-card {
+      background: rgba(31, 36, 29, 0.92);
+      padding: 10px;
+      border-radius: 8px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.35);
+      border: 1px solid rgba(255,255,255,0.15);
+    }
+    .paper-card.mine { border: 2px solid #fbbf24; }
+    .paper-title { font-size: 11px; color: #fde68a; margin-bottom: 6px; display: flex; justify-content: space-between; }
+    .canvas-box { position: relative; display: inline-block; }
+    canvas.paper { display: block; background: #faf7f0; cursor: crosshair; }
+    .cursors-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+    .remote-cursor {
+      position: absolute;
+      top: 0; left: 0;
+      transition: transform 0.1s linear;
+      pointer-events: none;
+    }
+    .cursor-tag {
+      background: #c2410c;
+      color: #fff;
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      white-space: nowrap;
+      transform: translate(-4px, -24px);
+      display: inline-block;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.35);
+    }
+    aside {
+      width: 300px;
+      background: rgba(28, 25, 23, 0.94);
+      border-left: 1px solid rgba(253, 230, 138, 0.2);
+      padding: 14px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+    .panel { background: rgba(41, 37, 36, 0.9); border: 1px solid #44403c; border-radius: 10px; padding: 12px; }
+    .panel h3 { margin: 0 0 8px; font-size: 12px; color: #fde68a; }
+    .suzuri {
+      position: relative;
+      height: 170px;
+      border-radius: 12px;
+      border: 2px solid #57534e;
+      overflow: hidden;
+      background: #27272a;
+      user-select: none;
+    }
+    .riku {
+      height: 62%;
+      background: #323236;
+      border-bottom: 1px solid #52525b;
+      padding: 6px;
+      position: relative;
+    }
+    .umi {
+      height: 38%;
+      background: #18181b;
+      padding: 6px;
+      position: relative;
+      overflow: hidden;
+    }
+    .umi-liquid {
+      position: absolute;
+      left: 0; right: 0; bottom: 0;
+      background: rgba(22, 22, 26, 0.6);
+      transition: height 0.15s, background-color 0.15s;
+    }
+    .ink-stick {
+      position: absolute;
+      width: 68px; height: 24px;
+      background: #27272a;
+      border-bottom: 3px solid #111;
+      border-radius: 5px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 10px; font-weight: bold; color: #fef3c7;
+      cursor: grab;
+      z-index: 10;
+      touch-action: none;
+    }
+    .ink-stick:active { cursor: grabbing; }
+    .bottom-bar {
+      position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+      background: rgba(24, 24, 27, 0.92); padding: 8px 14px; border-radius: 999px;
+      display: flex; gap: 8px; z-index: 20;
+    }
+    .zoom-bar {
+      position: absolute; right: 14px; bottom: 14px;
+      background: rgba(24, 24, 27, 0.92); padding: 8px; border-radius: 10px;
+      display: flex; gap: 6px; align-items: center; z-index: 20;
+    }
+    .lobby {
+      position: fixed; inset: 0; background: rgba(40, 52, 28, 0.95);
+      display: flex; align-items: center; justify-content: center; z-index: 50;
+    }
+    .lobby-card {
+      width: 360px; background: #1c1917; border: 1px solid rgba(253,230,138,0.25);
+      border-radius: 14px; padding: 22px; display: flex; flex-direction: column; gap: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div id="lobby" class="lobby">
+    <div class="lobby-card">
+      <h2 style="margin:0;color:#fde68a;">書初めルーム作成・入室</h2>
+      <label style="font-size:12px;">ニックネーム</label>
+      <input id="inputName" type="text" maxlength="16" value="書初め太郎" />
+      <label style="font-size:12px;">部屋ID（空欄で自動生成）</label>
+      <input id="inputRoom" type="text" placeholder="例: newyear2027" />
+      <label style="font-size:12px;">初期モード</label>
+      <select id="inputMode">
+        <option value="group">寄せ書きモード（大判半紙）</option>
+        <option value="individual">個人半紙モード（グリッド）</option>
+      </select>
+      <button id="btnJoin" class="primary" style="padding:10px;">入室する</button>
+    </div>
+  </div>
+
+  <header>
+    <div class="row">
+      <strong style="color:#fde68a;">書初め</strong>
+      <span id="statusBadge">未接続</span>
+      <span id="roleBadge" style="color:#fbbf24;"></span>
+    </div>
+    <div class="row">
+      <select id="modeSelect" style="display:none;">
+        <option value="group">寄せ書きモード</option>
+        <option value="individual">個人半紙モード</option>
+      </select>
+      <button id="btnToggleCursor">他人の筆カーソル: ON</button>
+      <button id="btnCopyUrl">URLコピー</button>
+      <button id="btnSaveSingle" class="primary">PNG保存</button>
+      <button id="btnSaveMemorial" style="display:none;">全員の記念画像</button>
+    </div>
+  </header>
+
+  <div class="main">
+    <div id="stageWrap" class="stage-wrap">
+      <div id="stage" class="stage"></div>
+
+      <div id="bottomBar" class="bottom-bar"></div>
+      <div id="zoomBar" class="zoom-bar" style="display:none;">
+        <button id="btnZoomOut">－</button>
+        <span id="zoomLabel" style="font-size:11px;min-width:42px;text-align:center;">100%</span>
+        <button id="btnZoomIn">＋</button>
+        <button id="btnFocusMine">自分の半紙へ</button>
+      </div>
+    </div>
+
+    <aside>
+      <div class="panel">
+        <h3>すずり（海・陸・墨すり）</h3>
+        <div id="suzuri" class="suzuri">
+          <div id="riku" class="riku"><span style="font-size:10px;color:#d6d3d1;">陸（円を描いて擦る）</span></div>
+          <div class="umi">
+            <span style="position:relative;z-index:2;font-size:10px;color:#fef3c7;">海（墨汁）</span>
+            <div id="umiLiquid" class="umi-liquid" style="height:35%;"></div>
+          </div>
+          <div id="inkStick" class="ink-stick" style="left:110px;top:62px;">黒墨</div>
+        </div>
+        <div style="margin-top:8px;font-size:11px;line-height:1.6;">
+          水量: <span id="valWater">50</span>% ／ 擦り: <span id="valRub">35</span>% ／ 濃さ: <span id="valDensity">55</span>%<br/>
+          筆の墨残量: <span id="valBrush">85</span>%
+        </div>
+        <div class="row" style="margin-top:8px;">
+          <button id="btnWater">水差しで注水</button>
+          <button id="btnDip" class="primary">筆に浸す</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3>筆・墨の種類</h3>
+        <div class="row">
+          <button id="btnSizeLarge" class="primary">大筆</button>
+          <button id="btnSizeSmall">小筆</button>
+        </div>
+        <div class="row" style="margin-top:8px;">
+          <button data-ink="black" class="ink-btn primary">黒墨</button>
+          <button data-ink="red" class="ink-btn">朱墨</button>
+          <button data-ink="gold" class="ink-btn">金墨</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3>参加者（最大20人）</h3>
+        <ul id="memberList" style="margin:0;padding-left:18px;font-size:12px;"></ul>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    const userId = "usr_" + Math.random().toString(36).slice(2, 10);
+    let myNickname = "書初め太郎";
+    let roomId = "";
+    let ws = null;
+    let participants = [];
+    let me = null;
+    let mode = "group";
+    let strokesByPaper = {};
+    let cursors = {};
+    let showCursors = true;
+
+    // 墨・筆の状態
+    let waterLevel = 50;
+    let rubProgress = 35;
+    let inkVolume = 35;
+    let brushInkRemaining = 85;
+    let inkType = "black";
+    let brushSize = "large";
+
+    // ズーム・パン
+    let scale = 1;
+    let panX = 0;
+    let panY = 0;
+
+    const INK_RGB = { black: "22,22,26", red: "196,42,34", gold: "182,138,34" };
+
+    function getInkDensity() {
+      const d = (rubProgress / 100) * 1.15 * (1 - (waterLevel / 100) * 0.35);
+      return Math.max(0.2, Math.min(1, Number(d.toFixed(2))));
+    }
+
+    function updateInkUI() {
+      const density = getInkDensity();
+      document.getElementById("valWater").textContent = waterLevel;
+      document.getElementById("valRub").textContent = Math.round(rubProgress);
+      document.getElementById("valDensity").textContent = Math.round(density * 100);
+      document.getElementById("valBrush").textContent = Math.round(brushInkRemaining);
+      const liquid = document.getElementById("umiLiquid");
+      liquid.style.height = Math.max(12, Math.min(100, Math.round(inkVolume))) + "%";
+      liquid.style.backgroundColor = `rgba(${INK_RGB[inkType]}, ${Math.max(0.2, density)})`;
+      const stick = document.getElementById("inkStick");
+      stick.textContent = inkType === "black" ? "黒墨" : inkType === "red" ? "朱墨" : "金墨";
+      stick.style.backgroundColor = inkType === "black" ? "#27272a" : inkType === "red" ? "#b91c1c" : "#ca8a04";
+    }
+
+    // すずりで円を描いて擦る処理
+    (() => {
+      const suzuri = document.getElementById("suzuri");
+      const stick = document.getElementById("inkStick");
+      let dragging = false;
+      let prevAngle = null;
+
+      stick.addEventListener("pointerdown", (e) => {
+        if (me?.role !== "writer") return;
+        e.stopPropagation();
+        stick.setPointerCapture(e.pointerId);
+        dragging = true;
+        const r = suzuri.getBoundingClientRect();
+        const cx = r.width * 0.52, cy = r.height * 0.36;
+        prevAngle = Math.atan2(e.clientY - r.top - cy, e.clientX - r.left - cx);
+      });
+
+      stick.addEventListener("pointermove", (e) => {
+        if (!dragging || me?.role !== "writer") return;
+        const r = suzuri.getBoundingClientRect();
+        const lx = Math.max(28, Math.min(r.width - 28, e.clientX - r.left));
+        const ly = Math.max(20, Math.min(r.height - 20, e.clientY - r.top));
+        stick.style.left = lx + "px";
+        stick.style.top = ly + "px";
+
+        const cx = r.width * 0.52, cy = r.height * 0.36;
+        const angle = Math.atan2(ly - cy, lx - cx);
+        if (prevAngle !== null) {
+          let diff = angle - prevAngle;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          const absDiff = Math.abs(diff);
+          if (absDiff > 0.01) {
+            rubProgress = Math.min(100, rubProgress + (absDiff / (Math.PI * 2)) * 18);
+            inkVolume = Math.min(100, inkVolume + (absDiff / (Math.PI * 2)) * 14 * (0.4 + waterLevel / 100));
+            updateInkUI();
+          }
+        }
+        prevAngle = angle;
+      });
+
+      const stopDrag = () => { dragging = false; prevAngle = null; };
+      stick.addEventListener("pointerup", stopDrag);
+      stick.addEventListener("pointercancel", stopDrag);
+    })();
+
+    document.getElementById("btnWater").onclick = () => {
+      if (me?.role !== "writer") return;
+      waterLevel = Math.min(100, waterLevel + 20);
+      inkVolume = Math.max(inkVolume, Math.min(100, waterLevel * 0.6));
+      updateInkUI();
+    };
+
+    document.getElementById("btnDip").onclick = () => {
+      if (me?.role !== "writer" || inkVolume <= 0) return;
+      brushInkRemaining = 100;
+      updateInkUI();
+    };
+
+    document.getElementById("btnSizeLarge").onclick = () => {
+      brushSize = "large";
+      document.getElementById("btnSizeLarge").classList.add("primary");
+      document.getElementById("btnSizeSmall").classList.remove("primary");
+    };
+    document.getElementById("btnSizeSmall").onclick = () => {
+      brushSize = "small";
+      document.getElementById("btnSizeSmall").classList.add("primary");
+      document.getElementById("btnSizeLarge").classList.remove("primary");
+    };
+    document.querySelectorAll(".ink-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        inkType = btn.dataset.ink;
+        document.querySelectorAll(".ink-btn").forEach((b) => b.classList.remove("primary"));
+        btn.classList.add("primary");
+        updateInkUI();
+      });
+    });
+
+    function drawStrokeOnCtx(ctx, stroke) {
+      const pts = stroke.points || [];
+      if (pts.length < 2) return;
+      const rgb = INK_RGB[stroke.inkType] || INK_RGB.black;
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      for (let i = 1; i < pts.length; i++) {
+        const p0 = pts[i - 1], p1 = pts[i];
+        const alpha = Math.max(0.08, Math.min(1, p1.a * (1 - p1.dry * 0.6)));
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(p1.x, p1.y);
+        ctx.strokeStyle = `rgba(${rgb}, ${alpha})`;
+        ctx.lineWidth = Math.max(1.5, p1.w);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function renderAllPapers() {
+      const stage = document.getElementById("stage");
+      stage.innerHTML = "";
+      document.getElementById("zoomBar").style.display = mode === "individual" ? "flex" : "none";
+      document.getElementById("btnSaveMemorial").style.display = mode === "individual" ? "inline-block" : "none";
+      stage.style.transform = mode === "individual" ? `translate(${panX}px,${panY}px) scale(${scale})` : "none";
+
+      const writers = participants.filter((p) => p.role === "writer");
+      const targets = mode === "group"
+        ? [{ id: "group_canvas", title: "寄せ書き大判半紙", w: 900, h: 620, canDrawHere: me?.role === "writer", isMine: false }]
+        : writers.map((w) => ({
+            id: w.userId,
+            title: `${w.nickname} の半紙`,
+            w: 280,
+            h: 390,
+            canDrawHere: me?.role === "writer" && w.userId === userId,
+            isMine: w.userId === userId,
+          }));
+
+      const container = document.createElement("div");
+      if (mode === "individual") container.className = "grid";
+
+      for (const t of targets) {
+        const card = document.createElement("div");
+        card.className = "paper-card" + (t.isMine ? " mine" : "");
+        if (t.isMine) card.id = "myPaperCard";
+
+        const titleEl = document.createElement("div");
+        titleEl.className = "paper-title";
+        titleEl.innerHTML = `<span>${t.title}</span><span>${t.canDrawHere ? "執筆可" : "閲覧"}</span>`;
+
+        const box = document.createElement("div");
+        box.className = "canvas-box";
+
+        const canvas = document.createElement("canvas");
+        canvas.className = "paper";
+        canvas.width = t.w;
+        canvas.height = t.h;
+        canvas.dataset.paperId = t.id;
+
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#faf7f0";
+        ctx.fillRect(0, 0, t.w, t.h);
+        for (const s of strokesByPaper[t.id] || []) drawStrokeOnCtx(ctx, s);
+
+        const cursorLayer = document.createElement("div");
+        cursorLayer.className = "cursors-layer";
+        cursorLayer.dataset.cursorPaper = t.id;
+
+        let drawing = false;
+        let draft = [];
+        let lastRaw = null;
+        let lastCursorSent = 0;
+
+        const toLocal = (clientX, clientY) => {
+          const rect = canvas.getBoundingClientRect();
+          const s = mode === "individual" ? scale : 1;
+          return { x: (clientX - rect.left) / s, y: (clientY - rect.top) / s };
+        };
+
+        canvas.addEventListener("pointerdown", (e) => {
+          if (!t.canDrawHere || e.button !== 0 || brushInkRemaining <= 0) return;
+          canvas.setPointerCapture(e.pointerId);
+          drawing = true;
+          const pt = toLocal(e.clientX, e.clientY);
+          const baseW = brushSize === "large" ? 18 : 6;
+          draft = [{ x: pt.x, y: pt.y, w: baseW, a: getInkDensity(), dry: 0 }];
+          lastRaw = { x: pt.x, y: pt.y, time: performance.now() };
+        });
+
+        canvas.addEventListener("pointermove", (e) => {
+          const pt = toLocal(e.clientX, e.clientY);
+          const nowMs = Date.now();
+          if (me?.role === "writer" && nowMs - lastCursorSent > 100 && ws?.readyState === 1) {
+            lastCursorSent = nowMs;
+            ws.send(JSON.stringify({ type: "cursor_move", paperId: t.id, x: pt.x, y: pt.y, isDrawing: drawing }));
+          }
+          if (!drawing || !lastRaw) return;
+          const dist = Math.hypot(pt.x - lastRaw.x, pt.y - lastRaw.y);
+          if (dist < 3) return;
+          const dt = Math.max(1, performance.now() - lastRaw.time);
+          const speed = dist / dt;
+          const baseW = brushSize === "large" ? 18 : 6;
+          const inkRatio = brushInkRemaining / 100;
+          const nextPt = {
+            x: Number(pt.x.toFixed(1)),
+            y: Number(pt.y.toFixed(1)),
+            w: Number((baseW * Math.max(0.45, Math.min(1.3, 1.25 - speed * 0.4))).toFixed(1)),
+            a: Number(Math.max(0.2, getInkDensity() * (0.5 + inkRatio * 0.5)).toFixed(2)),
+            dry: Number(Math.max(0, Math.min(1, 1 - inkRatio + Math.max(0, (speed - 1.2) * 0.4))).toFixed(2)),
+          };
+          const prevPt = draft[draft.length - 1];
+          drawStrokeOnCtx(ctx, { inkType, points: [prevPt, nextPt] });
+          draft.push(nextPt);
+          lastRaw = { x: pt.x, y: pt.y, time: performance.now() };
+          brushInkRemaining = Math.max(0, brushInkRemaining - Math.min(1.5, dist * 0.025));
+          updateInkUI();
+        });
+
+        const finishStroke = () => {
+          if (!drawing) return;
+          drawing = false;
+          if (draft.length >= 2) {
+            const stroke = {
+              strokeId: "str_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+              userId,
+              targetPaperId: t.id,
+              inkType,
+              brushSize,
+              points: draft,
+            };
+            strokesByPaper[t.id] = [...(strokesByPaper[t.id] || []), stroke];
+            if (ws?.readyState === 1) {
+              ws.send(JSON.stringify({ type: "stroke_completed", stroke }));
+            }
+          }
+          draft = [];
+          lastRaw = null;
+        };
+
+        canvas.addEventListener("pointerup", finishStroke);
+        canvas.addEventListener("pointercancel", finishStroke);
+
+        box.appendChild(canvas);
+        box.appendChild(cursorLayer);
+        card.appendChild(titleEl);
+        card.appendChild(box);
+        container.appendChild(card);
+      }
+
+      stage.appendChild(container);
+      renderCursors();
+      renderBottomBar();
+    }
+
+    function renderCursors() {
+      document.querySelectorAll(".cursors-layer").forEach((layer) => {
+        layer.innerHTML = "";
+        if (!showCursors) return;
+        const pid = layer.dataset.cursorPaper;
+        Object.values(cursors).forEach((c) => {
+          if (!c || c.userId === userId || c.paperId !== pid) return;
+          if (Date.now() - c.updatedAt > 3000) return;
+          const el = document.createElement("div");
+          el.className = "remote-cursor";
+          el.style.transform = `translate3d(${c.x}px, ${c.y}px, 0)`;
+          el.innerHTML = `<span class="cursor-tag">🖌 ${c.nickname}</span>`;
+          layer.appendChild(el);
+        });
+      });
+    }
+
+    function renderBottomBar() {
+      const bar = document.getElementById("bottomBar");
+      bar.innerHTML = "";
+      if (mode === "group") {
+        const bUndo = document.createElement("button");
+        bUndo.textContent = "1画戻る（自分）";
+        bUndo.disabled = me?.role !== "writer";
+        bUndo.onclick = () => ws?.send(JSON.stringify({ type: "canvas_action", action: "UNDO" }));
+        bar.appendChild(bUndo);
+
+        if (me?.isHost) {
+          const bClear = document.createElement("button");
+          bClear.textContent = "全消去（ホスト）";
+          bClear.onclick = () => ws?.send(JSON.stringify({ type: "canvas_action", action: "CLEAR_PAPER", targetPaperId: "group_canvas" }));
+          bar.appendChild(bClear);
+        }
+      } else if (me?.role === "writer") {
+        const bNew = document.createElement("button");
+        bNew.textContent = "新しい半紙にする";
+        bNew.onclick = () => ws?.send(JSON.stringify({ type: "canvas_action", action: "CLEAR_PAPER", targetPaperId: userId }));
+        bar.appendChild(bNew);
+      }
+    }
+
+    function renderMembers() {
+      const ul = document.getElementById("memberList");
+      ul.innerHTML = "";
+      participants.forEach((p) => {
+        const li = document.createElement("li");
+        li.textContent = `${p.nickname}${p.userId === userId ? " (自分)" : ""} - ${p.isHost ? "ホスト" : p.role === "spectator" ? "観戦" : "執筆"}`;
+        ul.appendChild(li);
+      });
+      const writerCount = participants.filter((p) => p.role === "writer").length;
+      document.getElementById("statusBadge").textContent = `参加 ${writerCount}/20名`;
+      document.getElementById("roleBadge").textContent = me?.role === "spectator" ? "【観戦モード】" : "";
+      document.getElementById("modeSelect").style.display = me?.isHost ? "inline-block" : "none";
+      document.getElementById("modeSelect").value = mode;
+    }
+
+    // ズーム・パン
+    document.getElementById("btnZoomIn").onclick = () => { scale = Math.min(2.2, Number((scale + 0.15).toFixed(2))); document.getElementById("zoomLabel").textContent = Math.round(scale * 100) + "%"; renderAllPapers(); };
+    document.getElementById("btnZoomOut").onclick = () => { scale = Math.max(0.4, Number((scale - 0.15).toFixed(2))); document.getElementById("zoomLabel").textContent = Math.round(scale * 100) + "%"; renderAllPapers(); };
+    document.getElementById("btnFocusMine").onclick = () => { scale = 1.3; panX = 0; panY = 0; document.getElementById("zoomLabel").textContent = "130%"; renderAllPapers(); document.getElementById("myPaperCard")?.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" }); };
+
+    document.getElementById("stageWrap").addEventListener("wheel", (e) => {
+      if (mode !== "individual") return;
+      e.preventDefault();
+      scale = Math.max(0.4, Math.min(2.2, Number((scale + (e.deltaY < 0 ? 0.1 : -0.1)).toFixed(2))));
+      document.getElementById("zoomLabel").textContent = Math.round(scale * 100) + "%";
+      renderAllPapers();
+    }, { passive: false });
+
+    document.getElementById("btnToggleCursor").onclick = () => {
+      showCursors = !showCursors;
+      document.getElementById("btnToggleCursor").textContent = "他人の筆カーソル: " + (showCursors ? "ON" : "OFF");
+      renderCursors();
+    };
+
+    document.getElementById("btnCopyUrl").onclick = async () => {
+      await navigator.clipboard.writeText(location.href);
+      alert("URLをコピーしました");
+    };
+
+    document.getElementById("modeSelect").onchange = (e) => {
+      ws?.send(JSON.stringify({ type: "canvas_action", action: "CHANGE_MODE", newMode: e.target.value }));
+    };
+
+    function triggerDownload(dataUrl, name) {
+      const a = document.createElement("a");
+      a.href = dataUrl;
+      a.download = name;
+      a.click();
+    }
+
+    document.getElementById("btnSaveSingle").onclick = () => {
+      const targetId = mode === "group" ? "group_canvas" : userId;
+      const cvs = document.querySelector(`canvas[data-paper-id="${targetId}"]`);
+      if (cvs) triggerDownload(cvs.toDataURL("image/png"), `kakizome_${Date.now()}.png`);
+    };
+
+    document.getElementById("btnSaveMemorial").onclick = () => {
+      const writers = participants.filter((p) => p.role === "writer");
+      const canvases = writers.map((w) => ({ w, cvs: document.querySelector(`canvas[data-paper-id="${w.userId}"]`) })).filter((x) => x.cvs);
+      if (canvases.length === 0) return;
+      const cols = Math.min(5, Math.ceil(Math.sqrt(canvases.length)));
+      const rows = Math.ceil(canvases.length / cols);
+      const pw = canvases[0].cvs.width, ph = canvases[0].cvs.height;
+      const pad = 20, labelH = 26, gap = 16;
+      const out = document.createElement("canvas");
+      out.width = pad * 2 + cols * pw + (cols - 1) * gap;
+      out.height = pad * 2 + 40 + rows * (ph + labelH) + (rows - 1) * gap;
+      const ctx = out.getContext("2d");
+      ctx.fillStyle = "#587040";
+      ctx.fillRect(0, 0, out.width, out.height);
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 20px sans-serif";
+      ctx.fillText("書初め 記念半紙", pad, pad + 18);
+      canvases.forEach((item, i) => {
+        const c = i % cols, r = Math.floor(i / cols);
+        const x = pad + c * (pw + gap), y = pad + 40 + r * (ph + labelH + gap);
+        ctx.fillStyle = "#fef3c7";
+        ctx.font = "bold 13px sans-serif";
+        ctx.fillText(item.w.nickname, x, y + 14);
+        ctx.drawImage(item.cvs, x, y + labelH, pw, ph);
+      });
+      triggerDownload(out.toDataURL("image/png"), `kakizome_memorial_${Date.now()}.png`);
+    };
+
+    document.getElementById("btnJoin").onclick = () => {
+      myNickname = (document.getElementById("inputName").value || "参加者").trim();
+      const inputR = (document.getElementById("inputRoom").value || "").trim();
+      const params = new URLSearchParams(location.search);
+      roomId = inputR || params.get("room") || ("room_" + Math.random().toString(36).slice(2, 8));
+      mode = params.get("mode") === "individual" ? "individual" : document.getElementById("inputMode").value;
+      const nextUrl = `${location.pathname}?room=${encodeURIComponent(roomId)}&mode=${mode}`;
+      history.replaceState(null, "", nextUrl);
+      document.getElementById("lobby").style.display = "none";
+      updateInkUI();
+
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      ws = new WebSocket(`${proto}//${location.host}/ws?roomId=${encodeURIComponent(roomId)}&userId=${encodeURIComponent(userId)}&nickname=${encodeURIComponent(myNickname)}`);
+
+      ws.onmessage = (ev) => {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === "sync_state") {
+          mode = msg.mode || mode;
+          strokesByPaper = msg.strokesByPaper || {};
+          renderAllPapers();
+        } else if (msg.type === "participants") {
+          participants = msg.participants || [];
+          me = participants.find((p) => p.userId === userId) || null;
+          renderMembers();
+          renderAllPapers();
+        } else if (msg.type === "stroke_completed") {
+          const s = msg.stroke;
+          strokesByPaper[s.targetPaperId] = [...(strokesByPaper[s.targetPaperId] || []), s];
+          const cvs = document.querySelector(`canvas[data-paper-id="${s.targetPaperId}"]`);
+          if (cvs) drawStrokeOnCtx(cvs.getContext("2d"), s);
+        } else if (msg.type === "cursor_move") {
+          cursors[msg.userId] = msg;
+          renderCursors();
+        } else if (msg.type === "canvas_action") {
+          if (msg.action === "UNDO") {
+            for (const k of Object.keys(strokesByPaper)) {
+              strokesByPaper[k] = (strokesByPaper[k] || []).filter((s) => s.strokeId !== msg.targetStrokeId);
+            }
+            renderAllPapers();
+          } else if (msg.action === "CLEAR_PAPER") {
+            strokesByPaper[msg.targetPaperId] = [];
+            renderAllPapers();
+          } else if (msg.action === "CHANGE_MODE") {
+            mode = msg.newMode;
+            renderMembers();
+            renderAllPapers();
+          }
+        }
+      };
+    };
+
+    setInterval(renderCursors, 1000);
+  </script>
+</body>
+</html>
