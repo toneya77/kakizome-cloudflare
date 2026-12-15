@@ -10,6 +10,12 @@ interface ClientMeta {
   isHost: boolean;
 }
 
+interface PaperOwner {
+  userId: string;
+  nickname: string;
+  joinedAt: number;
+}
+
 interface StrokePoint {
   x: number;
   y: number;
@@ -46,6 +52,8 @@ export class KakizomeRoomDO {
   private sockets = new Map<WebSocket, { userId: string; nickname: string; joinedAt: number }>();
   private mode: "group" | "individual" = "group";
   private strokesByPaper: Record<string, StrokeData[]> = {};
+  // 切断後も半紙を残すための執筆者履歴（最大20枠）
+  private paperOwners: PaperOwner[] = [];
 
   async fetch(request: Request): Promise<Response> {
     if (request.headers.get("Upgrade") !== "websocket") {
@@ -63,16 +71,25 @@ export class KakizomeRoomDO {
     const joinedAt = Date.now();
     this.sockets.set(server, { userId, nickname, joinedAt });
 
-    // 入室者へ現在のモードと過去ストロークを送信（途中入室同期）
+    // すでに自分の半紙枠がある場合は名前を更新、なければ20枠以内で新規作成
+    const existingOwner = this.paperOwners.find((o) => o.userId === userId);
+    if (existingOwner) {
+      existingOwner.nickname = nickname;
+    } else if (this.paperOwners.length < 20) {
+      this.paperOwners.push({ userId, nickname, joinedAt });
+    }
+
+    // 現在の状態（モード・全ストローク・半紙持ち主一覧）を同期
     server.send(
       JSON.stringify({
         type: "sync_state",
         mode: this.mode,
         strokesByPaper: this.strokesByPaper,
+        paperOwners: this.paperOwners,
       })
     );
 
-    this.broadcastParticipants();
+    this.broadcastState();
 
     server.addEventListener("message", (event) => {
       if (typeof event.data !== "string") return;
@@ -81,10 +98,11 @@ export class KakizomeRoomDO {
 
     const onClose = () => {
       this.sockets.delete(server);
-      this.broadcastParticipants();
-      // 部屋が空になったらメモリを解放
+      this.broadcastState();
+      // 部屋から全員がいなくなったらメモリを初期化
       if (this.sockets.size === 0) {
         this.strokesByPaper = {};
+        this.paperOwners = [];
         this.mode = "group";
       }
     };
@@ -97,28 +115,41 @@ export class KakizomeRoomDO {
 
   private getRoster(): ClientMeta[] {
     const sorted = [...this.sockets.values()].sort((a, b) => a.joinedAt - b.joinedAt);
-    let writerCount = 0;
     return sorted.map((item, idx) => {
-      const role: "writer" | "spectator" = writerCount < 20 ? "writer" : "spectator";
-      if (role === "writer") writerCount++;
+      // paperOwners に登録されているユーザーのみ執筆可能
+      const hasPaper = this.paperOwners.some((o) => o.userId === item.userId);
       return {
         userId: item.userId,
         nickname: item.nickname,
         joinedAt: item.joinedAt,
-        role,
+        role: hasPaper ? "writer" : "spectator",
         isHost: idx === 0,
       };
     });
   }
 
-  private broadcastParticipants(): void {
+  private broadcastState(): void {
     const roster = this.getRoster();
-    const payload = JSON.stringify({ type: "participants", participants: roster });
+    const payload = JSON.stringify({
+      type: "participants",
+      participants: roster,
+      paperOwners: this.paperOwners,
+    });
     for (const ws of this.sockets.keys()) {
       try {
         ws.send(payload);
       } catch {
-        // 切断済みソケットは無視
+        // 無視
+      }
+    }
+  }
+
+  private broadcastAll(rawText: string): void {
+    for (const ws of this.sockets.keys()) {
+      try {
+        ws.send(rawText);
+      } catch {
+        // 無視
       }
     }
   }
@@ -196,13 +227,13 @@ export class KakizomeRoomDO {
         groupList.splice(idx, 1);
         this.strokesByPaper["group_canvas"] = groupList;
 
-        const out = JSON.stringify({
-          type: "canvas_action",
-          action: "UNDO",
-          targetStrokeId: removed.strokeId,
-        });
-        sender.send(out);
-        this.broadcastToOthers(sender, out);
+        this.broadcastAll(
+          JSON.stringify({
+            type: "canvas_action",
+            action: "UNDO",
+            targetStrokeId: removed.strokeId,
+          })
+        );
         return;
       }
 
@@ -212,17 +243,30 @@ export class KakizomeRoomDO {
           if (!me.isHost) return;
           this.strokesByPaper["group_canvas"] = [];
         } else {
-          if (me.role !== "writer" || targetPaperId !== me.userId) return;
+          // 個人半紙の白紙リセットは「本人」または「ホスト（管理者）」が実行可能
+          if (targetPaperId !== me.userId && !me.isHost) return;
           this.strokesByPaper[targetPaperId] = [];
         }
 
-        const out = JSON.stringify({
-          type: "canvas_action",
-          action: "CLEAR_PAPER",
-          targetPaperId: this.mode === "group" ? "group_canvas" : me.userId,
-        });
-        sender.send(out);
-        this.broadcastToOthers(sender, out);
+        this.broadcastAll(
+          JSON.stringify({
+            type: "canvas_action",
+            action: "CLEAR_PAPER",
+            targetPaperId: this.mode === "group" ? "group_canvas" : targetPaperId,
+          })
+        );
+        return;
+      }
+
+      // 管理者（ホスト）専用：離脱した人の半紙枠ごと一覧から削除する
+      if (action === "REMOVE_PAPER") {
+        if (!me.isHost) return;
+        const targetPaperId = String(msg.targetPaperId || "");
+        if (!targetPaperId || targetPaperId === me.userId) return;
+
+        this.paperOwners = this.paperOwners.filter((o) => o.userId !== targetPaperId);
+        delete this.strokesByPaper[targetPaperId];
+        this.broadcastState();
         return;
       }
 
@@ -230,13 +274,13 @@ export class KakizomeRoomDO {
         if (!me.isHost) return;
         if (msg.newMode === "group" || msg.newMode === "individual") {
           this.mode = msg.newMode;
-          const out = JSON.stringify({
-            type: "canvas_action",
-            action: "CHANGE_MODE",
-            newMode: this.mode,
-          });
-          sender.send(out);
-          this.broadcastToOthers(sender, out);
+          this.broadcastAll(
+            JSON.stringify({
+              type: "canvas_action",
+              action: "CHANGE_MODE",
+              newMode: this.mode,
+            })
+          );
         }
       }
     }
