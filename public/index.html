@@ -3,8 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>書き初めチャット</title>
-   <link rel="icon" href="/kakizome.jpg" type="image/jpg">
+  <title>リアルタイム書初め（PC専用）</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -117,6 +116,7 @@
       display: block;
       background-color: #fbf8f1;
       cursor: crosshair;
+      touch-action: none;
       box-shadow: 0 2px 8px rgba(0,0,0,0.3);
     }
     .cursors-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
@@ -410,7 +410,7 @@
               <span class="stone-tag" style="position:relative;z-index:2;color:#fef3c7;">海（墨溜まり）</span>
               <div id="umiLiquid" class="umi-liquid" style="height:42%;"></div>
             </div>
-            <div id="inkStick" class="ink-stick" style="left:128px;top:62px;">富根澤墨</div>
+            <div id="inkStick" class="ink-stick" style="left:128px;top:62px;">玄龍墨</div>
           </div>
         </div>
 
@@ -534,7 +534,11 @@
       return Math.max(min, Math.min(max, v));
     }
 
-    // 筆線の高解像度描画スケール（DPR + ズーム倍率、上限3x・キャンバス上限4096px）
+    // タッチペン・ペンタブ（pointerType === "pen"）のみ実筆圧を使用
+    function isPenPointer(rawEvent) {
+      return Boolean(rawEvent && rawEvent.pointerType === "pen");
+    }
+
     function getHighResRenderScale(logicalW, logicalH) {
       const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
       const zoomFactor = Math.max(1, Math.min(2.2, scale));
@@ -802,7 +806,7 @@
     });
 
     // =========================================================
-    // 毛筆エンジン（高解像度対応・48本追従／参考14本端点スタンプ）
+    // 毛筆エンジン（高解像度・ペン筆圧対応／48本追従・参考14本）
     // =========================================================
     const BRISTLE_COUNT_48 = 48;
     const BRISTLE_COUNT_14 = 14;
@@ -887,6 +891,7 @@
         const p2 = rawPts[i + 1];
         const p3 = rawPts[Math.min(rawPts.length - 1, i + 2)];
         const segLen = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+        if (segLen < 0.35) continue;
         const steps = Math.max(1, Math.min(8, Math.ceil(segLen / 2.5)));
 
         for (let s = 0; s < steps; s++) {
@@ -1408,6 +1413,7 @@
         let currentStrokeId = "";
         let strokeBrushWidth = DEFAULT_BRUSH_WIDTH;
         let strokeBrushProfile = "current48";
+        let activePointerType = "mouse";
 
         const toLocal = (clientX, clientY) => {
           const rect = canvas.getBoundingClientRect();
@@ -1421,54 +1427,73 @@
           };
         };
 
+        // タッチペン・ペンタブ（pointerType === "pen"）のみ実筆圧を反映。それ以外は0.5固定
         const computePressure = (rawEvent, instantSpeed, elapsedMs, inkRatio) => {
-          if (rawEvent.pointerType === "pen" && typeof rawEvent.pressure === "number" && rawEvent.pressure > 0) {
-            return clamp(rawEvent.pressure, 0.15, 1.0);
+          if (isPenPointer(rawEvent)) {
+            if (typeof rawEvent.pressure === "number" && rawEvent.pressure > 0) {
+              return Number(clamp(rawEvent.pressure, 0.05, 1.0).toFixed(3));
+            }
+            const warmup = 0.65 + 0.35 * Math.min(1, elapsedMs / 120);
+            const speedFactor = clamp(1.06 - instantSpeed * 0.14, 0.55, 1.0);
+            return Number(clamp(warmup * speedFactor * (0.85 + 0.15 * inkRatio), 0.2, 1.0).toFixed(3));
           }
-          const warmup = 0.72 + 0.28 * Math.min(1, elapsedMs / 160);
-          const speedFactor = clamp(1.04 - instantSpeed * 0.18, 0.62, 1.0);
-          const inkFactor = 0.82 + 0.18 * inkRatio;
-          const sizeFactor = strokeBrushWidth >= 20 ? 1.02 : 0.94;
-          return Number(clamp(warmup * speedFactor * inkFactor * sizeFactor, 0.35, 0.95).toFixed(2));
+          return 0.5;
         };
 
         const appendSamplePoint = (clientX, clientY, rawEvent) => {
           const pt = toLocal(clientX, clientY);
           const nowPerf = performance.now();
+          const penMode = isPenPointer(rawEvent) || activePointerType === "pen";
           const prevRaw = lastRaw;
           const dist = prevRaw ? Math.hypot(pt.x - prevRaw.x, pt.y - prevRaw.y) : 0;
+
+          // ペンタブ高周波数イベント時の微小ノイズを除外
+          if (prevRaw && penMode && dist < 0.45 && (nowPerf - prevRaw.time) < 6) {
+            return;
+          }
+
           const dt = prevRaw ? Math.max(1, nowPerf - prevRaw.time) : 16;
           const instantSpeed = prevRaw ? dist / dt : 0.25;
 
-          smoothedSpeed = smoothedSpeed * 0.72 + instantSpeed * 0.28;
+          smoothedSpeed = smoothedSpeed * (penMode ? 0.6 : 0.72) + instantSpeed * (penMode ? 0.4 : 0.28);
           const elapsed = nowPerf - strokeStartTime;
           const inkRatio = clamp(brushInkRemaining / 100, 0, 1);
           const pressure = computePressure(rawEvent, smoothedSpeed, elapsed, inkRatio);
 
           const prevPt = draftPts[draftPts.length - 1];
-          const smoothX = prevPt ? prevPt.x * 0.25 + pt.x * 0.75 : pt.x;
-          const smoothY = prevPt ? prevPt.y * 0.25 + pt.y * 0.75 : pt.y;
+          // ペン入力は追従性を高め、マウス/タッチは従来の滑らかさを維持
+          const rawWeight = penMode ? 0.92 : 0.75;
+          const smoothX = prevPt ? prevPt.x * (1 - rawWeight) + pt.x * rawWeight : pt.x;
+          const smoothY = prevPt ? prevPt.y * (1 - rawWeight) + pt.y * rawWeight : pt.y;
 
-          const pressureWidthMod = 0.74 + pressure * 0.36;
+          const pressureWidthMod = penMode
+            ? 0.42 + Math.pow(pressure, 0.85) * 0.95
+            : 0.74 + pressure * 0.36;
           const speedWidthMod = clamp(1.06 - smoothedSpeed * 0.12, 0.82, 1.1);
           const inkWidthMod = 0.85 + 0.15 * Math.sqrt(inkRatio);
           const targetW = strokeBrushWidth * pressureWidthMod * speedWidthMod * inkWidthMod;
-          const nextW = prevPt ? prevPt.w * 0.65 + targetW * 0.35 : targetW;
+          const wBlend = penMode ? 0.55 : 0.35;
+          const nextW = prevPt ? prevPt.w * (1 - wBlend) + targetW * wBlend : targetW;
 
           const slowInkBoost = smoothedSpeed < 0.25 ? (0.25 - smoothedSpeed) * 0.14 : 0;
-          const targetA = clamp((getInkDensity() + slowInkBoost) * (0.7 + 0.3 * inkRatio), 0.1, 1.0);
+          const pressureAlphaMod = penMode ? 0.65 + pressure * 0.42 : 1.0;
+          const targetA = clamp(
+            (getInkDensity() + slowInkBoost) * (0.7 + 0.3 * inkRatio) * pressureAlphaMod,
+            0.1,
+            1.0
+          );
           const nextA = prevPt ? prevPt.a * 0.65 + targetA * 0.35 : targetA;
 
           const lowInkDry = inkRatio < 0.45 ? Math.pow((0.45 - inkRatio) / 0.45, 1.2) : 0;
           const speedDry = smoothedSpeed > 1.1 ? Math.min(0.6, (smoothedSpeed - 1.1) * 0.35) : 0;
-          const lowPressureDry = pressure < 0.35 ? (0.35 - pressure) * 0.7 : 0;
-          const targetDry = clamp(lowInkDry * 0.8 + speedDry * 0.5 + lowPressureDry * 0.4, 0, 1.0);
+          const lowPressureDry = penMode && pressure < 0.28 ? (0.28 - pressure) * 0.85 : 0;
+          const targetDry = clamp(lowInkDry * 0.8 + speedDry * 0.5 + lowPressureDry * 0.45, 0, 1.0);
           const nextDry = prevPt ? prevPt.dry * 0.6 + targetDry * 0.4 : targetDry;
 
           draftPts.push({
             x: Number(smoothX.toFixed(1)),
             y: Number(smoothY.toFixed(1)),
-            w: Number(Math.max(1.5, nextW).toFixed(1)),
+            w: Number(Math.max(1.2, nextW).toFixed(1)),
             a: Number(nextA.toFixed(2)),
             dry: Number(nextDry.toFixed(2)),
             p: pressure,
@@ -1486,6 +1511,7 @@
           if (!t.canDrawHere || e.button !== 0 || brushInkRemaining <= 0) return;
           canvas.setPointerCapture(e.pointerId);
           drawing = true;
+          activePointerType = e.pointerType || "mouse";
           draftPts = [];
           lastRaw = null;
           smoothedSpeed = 0.25;
@@ -1552,6 +1578,7 @@
         const finishStroke = () => {
           if (!drawing) return;
           drawing = false;
+          activePointerType = "mouse";
           activeDraftByPaper.delete(t.id);
 
           if (draftPts.length >= 1) {
